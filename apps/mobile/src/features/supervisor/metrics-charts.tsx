@@ -8,7 +8,6 @@ import {
 import { THEME } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import {
-  Award,
   CheckCircle2,
   Clock3,
   Ticket,
@@ -143,76 +142,6 @@ export const CloseRateRing = ({ percent, size = 112 }: CloseRateRingProps) => {
         <Text className="text-[10px] font-medium text-muted-foreground">
           cierre
         </Text>
-      </View>
-    </View>
-  );
-};
-
-type TopTechniciansProps = {
-  rows: SupervisorMetricRow[];
-};
-
-export const TopTechnicians = ({ rows }: TopTechniciansProps) => {
-  const top = rows.slice(0, 3);
-  if (top.length === 0) {
-    return null;
-  }
-
-  const first = top[0];
-  const second = top[1];
-  const third = top[2];
-  const podium: { row: SupervisorMetricRow; rank: number }[] = [];
-  if (second) {
-    podium.push({ row: second, rank: 2 });
-  }
-  if (first) {
-    podium.push({ row: first, rank: 1 });
-  }
-  if (third) {
-    podium.push({ row: third, rank: 3 });
-  }
-
-  return (
-    <View className="gap-3 rounded-2xl border border-border/80 bg-card p-4">
-      <View className="flex-row items-center gap-2">
-        <Icon as={Award} size={18} className="text-primary" />
-        <Text className="text-sm font-semibold text-foreground">
-          Top técnicos
-        </Text>
-      </View>
-      <Text className="text-xs text-muted-foreground">
-        Según % de cierre, tickets resueltos y tiempo de cierre.
-      </Text>
-
-      <View className="mt-1 flex-row items-end justify-center gap-2">
-        {podium.map(({ row, rank }) => {
-          const heightClass =
-            rank === 1 ? "h-28" : rank === 2 ? "h-24" : "h-20";
-          return (
-            <View
-              key={row.technicianId}
-              className="max-w-[31%] flex-1 items-center gap-2">
-              <Text
-                className="text-center text-xs font-semibold text-foreground"
-                numberOfLines={2}>
-                {row.name}
-              </Text>
-              <Text className="text-[11px] font-bold text-primary">
-                {row.closeRatePct}%
-              </Text>
-              <View
-                className={cn(
-                  "w-full items-center justify-end rounded-t-xl border border-b-0 border-primary/30 bg-primary/15 px-1 pb-2 pt-3",
-                  heightClass,
-                )}>
-                <Text className="text-lg font-bold text-primary">#{rank}</Text>
-                <Text className="text-[10px] text-muted-foreground">
-                  {row.closed} res.
-                </Text>
-              </View>
-            </View>
-          );
-        })}
       </View>
     </View>
   );

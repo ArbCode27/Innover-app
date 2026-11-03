@@ -44,7 +44,6 @@ const FAQ_ITEMS: FaqItem[] = [
 ];
 
 export const fetchFaqItems = async (): Promise<FaqItem[]> => {
-  await new Promise((resolve) => setTimeout(resolve, 160));
   return FAQ_ITEMS.map((item) => ({ ...item }));
 };
 

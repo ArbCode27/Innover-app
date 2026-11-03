@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "781880439261",
+    "project_id": "innover-suite-be000",
+    "storage_bucket": "innover-suite-be000.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:781880439261:android:8c2f488da3137336a54634",
+        "android_client_info": {
+          "package_name": "ve.innover.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDhi0ycve4na2aAhKEF1MSO9KaJOmcCeW4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,3 +1,7 @@
+import {
+  NOTIFICATION_CHANNELS,
+  registerAllNotificationChannels,
+} from "@/lib/notification-channels";
 import type { ServiceNotice, ServiceNoticeSeverity } from "@/types/domain";
 import type { UserNotice } from "@/lib/user-notice";
 import { isRunningInExpoGo } from "expo";
@@ -5,32 +9,14 @@ import { Platform } from "react-native";
 
 type NotificationsModule = typeof import("expo-notifications");
 
-type ChannelLevel = "max" | "high" | "default";
-
 const CHANNEL_BY_SEVERITY: Record<
   ServiceNoticeSeverity,
-  { id: string; name: string; level: ChannelLevel }
+  (typeof NOTIFICATION_CHANNELS)[keyof typeof NOTIFICATION_CHANNELS]
 > = {
-  critical: {
-    id: "innover-critical",
-    name: "Alertas de corte",
-    level: "max",
-  },
-  warning: {
-    id: "innover-warning",
-    name: "Advertencias de red",
-    level: "high",
-  },
-  info: {
-    id: "innover-info",
-    name: "Comunicados técnicos",
-    level: "default",
-  },
-  success: {
-    id: "innover-success",
-    name: "Servicio restablecido",
-    level: "default",
-  },
+  critical: NOTIFICATION_CHANNELS.critical,
+  warning: NOTIFICATION_CHANNELS.warning,
+  info: NOTIFICATION_CHANNELS.info,
+  success: NOTIFICATION_CHANNELS.success,
 };
 
 export const EXPO_GO_LOCAL_NOTICE: UserNotice = {
@@ -47,23 +33,9 @@ export const WEB_LOCAL_NOTICE: UserNotice = {
 
 let notificationsModule: NotificationsModule | null = null;
 let handlerReady = false;
-let channelsReady = false;
 
 export const canPresentLocalServiceNotice = () =>
   Platform.OS !== "web" && !isRunningInExpoGo();
-
-const importanceFor = (
-  Notifications: NotificationsModule,
-  level: ChannelLevel,
-) => {
-  if (level === "max") {
-    return Notifications.AndroidImportance.MAX;
-  }
-  if (level === "high") {
-    return Notifications.AndroidImportance.HIGH;
-  }
-  return Notifications.AndroidImportance.DEFAULT;
-};
 
 const loadNotifications = async (): Promise<NotificationsModule | null> => {
   if (!canPresentLocalServiceNotice()) {
@@ -90,22 +62,7 @@ const loadNotifications = async (): Promise<NotificationsModule | null> => {
 };
 
 const ensureAndroidChannels = async (Notifications: NotificationsModule) => {
-  if (Platform.OS !== "android" || channelsReady) {
-    return;
-  }
-  for (const channel of Object.values(CHANNEL_BY_SEVERITY)) {
-    const importance = importanceFor(Notifications, channel.level);
-    await Notifications.setNotificationChannelAsync(channel.id, {
-      name: channel.name,
-      importance,
-      vibrationPattern:
-        channel.level === "max" || channel.level === "high"
-          ? [0, 250, 250, 250]
-          : undefined,
-      enableVibrate: channel.level === "max" || channel.level === "high",
-    });
-  }
-  channelsReady = true;
+  await registerAllNotificationChannels(Notifications);
 };
 
 export type PresentLocalNoticeResult =
@@ -147,6 +104,7 @@ export const presentLocalServiceNotice = async (
         title: notice.title,
         body: notice.body,
         sound: notice.severity === "critical" || notice.severity === "warning",
+        color: channel.color,
         data: {
           kind: notice.kind,
           noticeId: notice.id,

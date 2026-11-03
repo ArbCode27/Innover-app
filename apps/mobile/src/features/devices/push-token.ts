@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { registerAllNotificationChannels } from "@/lib/notification-channels";
 import { isRunningInExpoGo } from "expo";
 import { Platform } from "react-native";
 
@@ -54,21 +55,7 @@ export const resolveExpoProjectId = (): string | null => {
 const ensureAndroidChannels = async (
   Notifications: typeof import("expo-notifications"),
 ) => {
-  if (Platform.OS !== "android") {
-    return;
-  }
-  await Notifications.setNotificationChannelAsync("innover-info", {
-    name: "Star Conectados",
-    importance: Notifications.AndroidImportance.DEFAULT,
-  });
-  await Notifications.setNotificationChannelAsync("star-chat", {
-    name: "Mensajes",
-    importance: Notifications.AndroidImportance.HIGH,
-  });
-  await Notifications.setNotificationChannelAsync("star-ticket", {
-    name: "Visitas técnicas",
-    importance: Notifications.AndroidImportance.HIGH,
-  });
+  await registerAllNotificationChannels(Notifications);
 };
 
 export const getPushTokenIfAvailable = async (): Promise<string | null> => {

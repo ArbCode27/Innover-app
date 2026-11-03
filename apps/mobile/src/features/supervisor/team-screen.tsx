@@ -50,18 +50,15 @@ export const SupervisorTeamScreen = () => {
     [dateScopedTickets],
   );
 
-  React.useEffect(() => {
-    if (
-      technicianKey != null &&
-      !technicianOptions.some((option) => option.key === technicianKey)
-    ) {
-      setTechnicianKey(null);
-    }
-  }, [technicianKey, technicianOptions]);
+  const activeTechnicianKey =
+    technicianKey != null &&
+    technicianOptions.some((option) => option.key === technicianKey)
+      ? technicianKey
+      : null;
 
   const tickets = React.useMemo(
-    () => filterTicketsByTechnician(dateScopedTickets, technicianKey),
-    [dateScopedTickets, technicianKey],
+    () => filterTicketsByTechnician(dateScopedTickets, activeTechnicianKey),
+    [dateScopedTickets, activeTechnicianKey],
   );
 
   const priorityCounts = React.useMemo(
@@ -93,7 +90,7 @@ export const SupervisorTeamScreen = () => {
 
         <TechnicianFilterSelect
           options={technicianOptions}
-          value={technicianKey}
+          value={activeTechnicianKey}
           onChange={setTechnicianKey}
         />
 
@@ -127,7 +124,7 @@ export const SupervisorTeamScreen = () => {
         }
         emptyTitle="No hay tickets pendientes"
         emptyDescription={
-          technicianKey != null || dateFilter !== "all"
+          activeTechnicianKey != null || dateFilter !== "all"
             ? "Prueba otro técnico o rango de fecha."
             : "Cuando el CRM asigne casos al equipo, los verás aquí."
         }

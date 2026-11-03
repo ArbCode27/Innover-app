@@ -12,8 +12,12 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ScreenState } from "@/components/screen-state";
+import { useAuthSession } from "@/features/auth/auth-session";
 import { AccountStatusBadge } from "@/features/customer/account-status-badge";
-import { fetchAccountQuote } from "@/features/customer/account-quote-gateway";
+import {
+  fetchAccountQuote,
+  initialQuoteFromClientSession,
+} from "@/features/customer/account-quote-gateway";
 import { hasPendingDebt } from "@/features/customer/payment-instructions-gateway";
 import {
   fetchCustomerPayments,
@@ -34,6 +38,7 @@ import * as React from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 
 export const CustomerBillingScreen = () => {
+  const { session } = useAuthSession();
   const navigation =
     useNavigation<NativeStackNavigationProp<BillingStackParamList>>();
   const queryClient = useQueryClient();
@@ -42,6 +47,7 @@ export const CustomerBillingScreen = () => {
   const quoteQuery = useQuery({
     queryKey: ["account-quote"],
     queryFn: () => fetchAccountQuote(),
+    initialData: () => initialQuoteFromClientSession(session?.client),
   });
 
   const paymentsQuery = useQuery({

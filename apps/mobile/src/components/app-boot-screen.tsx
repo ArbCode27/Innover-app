@@ -15,16 +15,22 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 const LOGO = require("../../assets/brand-logo.png");
 
 const SCREEN_W = Dimensions.get("window").width;
-/** ~58% del ancho: logo completo con aire, sin rozar bordes. */
-const LOGO_W = Math.min(SCREEN_W * 0.58, 280);
-/** brand-logo.png 1502×1100 (transparente, sin glow). */
-const LOGO_ASPECT = 1100 / 1502;
+/** ~52% del ancho con tope de 230: tamaño mediano, limpio y sin cortes */
+const LOGO_W = Math.min(SCREEN_W * 0.52, 230);
+/** Aspect ratio dinámico derivado de brand-logo.png limpio */
+const resolvedLogo = Image.resolveAssetSource(LOGO);
+const LOGO_ASPECT =
+  typeof resolvedLogo?.width === "number" &&
+  typeof resolvedLogo?.height === "number" &&
+  resolvedLogo.width > 0
+    ? resolvedLogo.height / resolvedLogo.width
+    : 683 / 987;
 const LOGO_H = LOGO_W * LOGO_ASPECT;
 
 /**
  * Pantalla de carga in-app (sesión).
- * - Fondo blanco + sombras azul/rojo en SVG (no en el PNG).
- * - `brand-logo.png` con alpha y margen; splash nativo usa `assets/splash.png`.
+ * - Fondo blanco + sombras azul y roja suaves en SVG sobre el fondo blanco (no en la imagen).
+ * - Logo limpio y transparente en tamaño mediano sin cortes.
  */
 export const AppBootScreen = () => {
   const pulse = useSharedValue(1);
@@ -55,7 +61,7 @@ export const AppBootScreen = () => {
       className="flex-1 items-center justify-center bg-white"
       accessibilityLabel="Cargando Star Conectados"
     >
-      {/* Atmósfera de marca: solo en el background, no en la imagen */}
+      {/* Sombras azul y roja suaves proyectadas sobre el fondo blanco (no en la imagen) */}
       <View className="absolute inset-0" pointerEvents="none">
         <Svg
           width="100%"
@@ -64,11 +70,16 @@ export const AppBootScreen = () => {
           preserveAspectRatio="none"
         >
           <Defs>
-            <RadialGradient id="bootBlue" cx="32%" cy="42%" rx="48%" ry="36%">
+            <RadialGradient id="bootBlue" cx="28%" cy="44%" rx="52%" ry="38%">
               <Stop
                 offset="0%"
                 stopColor="hsl(226 96% 60%)"
-                stopOpacity={0.2}
+                stopOpacity={0.22}
+              />
+              <Stop
+                offset="55%"
+                stopColor="hsl(226 96% 60%)"
+                stopOpacity={0.08}
               />
               <Stop
                 offset="100%"
@@ -76,11 +87,16 @@ export const AppBootScreen = () => {
                 stopOpacity={0}
               />
             </RadialGradient>
-            <RadialGradient id="bootRed" cx="68%" cy="52%" rx="46%" ry="34%">
+            <RadialGradient id="bootRed" cx="72%" cy="54%" rx="50%" ry="36%">
               <Stop
                 offset="0%"
                 stopColor="hsl(350 86% 56%)"
-                stopOpacity={0.16}
+                stopOpacity={0.18}
+              />
+              <Stop
+                offset="55%"
+                stopColor="hsl(350 86% 56%)"
+                stopOpacity={0.06}
               />
               <Stop
                 offset="100%"

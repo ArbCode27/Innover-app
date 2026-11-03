@@ -355,7 +355,7 @@ export type ApiPaymentInstructionMethod = {
   description: string | null;
   bank_name: string | null;
   currency: "VES" | "USD";
-  fields: Array<{ label: string; value: string }>;
+  fields: { label: string; value: string }[];
   updated_at: string | null;
 };
 

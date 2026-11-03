@@ -50,18 +50,15 @@ export const SupervisorResolvedScreen = () => {
     [dateScopedTickets],
   );
 
-  React.useEffect(() => {
-    if (
-      technicianKey != null &&
-      !technicianOptions.some((option) => option.key === technicianKey)
-    ) {
-      setTechnicianKey(null);
-    }
-  }, [technicianKey, technicianOptions]);
+  const activeTechnicianKey =
+    technicianKey != null &&
+    technicianOptions.some((option) => option.key === technicianKey)
+      ? technicianKey
+      : null;
 
   const tickets = React.useMemo(
-    () => filterTicketsByTechnician(dateScopedTickets, technicianKey),
-    [dateScopedTickets, technicianKey],
+    () => filterTicketsByTechnician(dateScopedTickets, activeTechnicianKey),
+    [dateScopedTickets, activeTechnicianKey],
   );
 
   const priorityCounts = React.useMemo(
@@ -97,7 +94,7 @@ export const SupervisorResolvedScreen = () => {
 
         <TechnicianFilterSelect
           options={technicianOptions}
-          value={technicianKey}
+          value={activeTechnicianKey}
           onChange={setTechnicianKey}
         />
 
@@ -122,7 +119,7 @@ export const SupervisorResolvedScreen = () => {
         }
         emptyTitle="No hay tickets resueltos"
         emptyDescription={
-          technicianKey != null || dateFilter !== "all"
+          activeTechnicianKey != null || dateFilter !== "all"
             ? "Prueba otro técnico o rango de fecha."
             : "Cuando el equipo cierre visitas, aparecerán aquí."
         }

@@ -192,15 +192,31 @@ const nativeFetchMessage = (error: unknown): string | undefined => {
   return undefined;
 };
 
-const request = async (url: string, init?: RequestInit) => {
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+
+const request = async (
+  url: string,
+  init?: RequestInit,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, timeoutMs);
+
   try {
-    return await fetch(url, init);
+    return await fetch(url, {
+      ...init,
+      signal: init?.signal ?? controller.signal,
+    });
   } catch (error) {
     const causeMessage = nativeFetchMessage(error);
     if (__DEV__) {
       console.warn("[api] network", { url, causeMessage, error });
     }
     throw new NetworkError(causeMessage);
+  } finally {
+    clearTimeout(timer);
   }
 };
 
@@ -606,13 +622,13 @@ export class ApiClient {
   };
 
   getSupervisorTechnicians = async (): Promise<{
-    technicians: Array<{
+    technicians: {
       id: string;
       name: string;
       phone: string | null;
       document: string | null;
       is_supervisor: boolean;
-    }>;
+    }[];
   }> => {
     const headers = await authorizedHeaders();
     const response = await request(
@@ -644,7 +660,7 @@ export class ApiClient {
     range: "today" | "7d" | "30d" = "7d",
   ): Promise<{
     range: string;
-    metrics: Array<{
+    metrics: {
       technician_id: string;
       name: string;
       assigned: number;
@@ -652,7 +668,7 @@ export class ApiClient {
       closed: number;
       close_rate_pct: number;
       avg_close_hours: number | null;
-    }>;
+    }[];
   }> => {
     const headers = await authorizedHeaders();
     const response = await request(

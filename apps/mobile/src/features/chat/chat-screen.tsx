@@ -107,9 +107,9 @@ export const ChatScreen = () => {
     queryKey: CHAT_QUERY_KEY,
     queryFn: () => fetchConversationSnapshot(),
     enabled: Boolean(session),
-    // Con Realtime live no hace falta refetch periódico ni al remount.
-    staleTime: isLive ? 60_000 : 0,
-    refetchOnMount: isLive ? false : true,
+    // Con Realtime live no hace falta refetch periódico; si no está live, mantenemos frescura de 15s para no bloquear el render
+    staleTime: isLive ? 60_000 : 15_000,
+    refetchOnMount: false,
     refetchOnReconnect: !isLive,
     refetchInterval: isLive || !isFocused ? false : POLL_WHEN_OFFLINE_MS,
   });

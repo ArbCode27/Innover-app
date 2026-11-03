@@ -45,6 +45,7 @@ import {
 } from "@/features/technician/use-casos-realtime";
 import { toUserFacingMessage } from "@/lib/user-facing-error";
 import { cn } from "@/lib/utils";
+import type { AppCaso } from "@/types/domain";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -124,10 +125,21 @@ export const TechnicianCaseScreen = () => {
 
   const observationForClose = () => observation.trim();
 
+  const cachedQueue = queryClient.getQueryData<AppCaso[]>(
+    technicianQueueKey(employeeId),
+  );
+  const cachedResolved = queryClient.getQueryData<AppCaso[]>(
+    technicianResolvedKey(employeeId),
+  );
+  const initialCaso =
+    cachedQueue?.find((c) => c.id === casoId) ??
+    cachedResolved?.find((c) => c.id === casoId);
+
   const casoQuery = useQuery({
     queryKey: technicianCasoKey(employeeId, casoId),
     queryFn: () => fetchTechnicianCaso(profile, casoId),
     enabled: Boolean(employeeId && casoId),
+    initialData: initialCaso,
   });
 
   const closeMutation = useMutation({

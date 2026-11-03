@@ -9,3 +9,7 @@ dist/
 web-build/
 .env
 .env.local
+# FCM V1 service account (secreto; solo local / Expo Credentials)
+fcm-service-account.json
+*-firebase-adminsdk-*.json
+.secrets/

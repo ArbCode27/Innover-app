@@ -1,5 +1,6 @@
 import { openMyTicket } from "@/app/navigation-ref";
 import { canUseNativeNotifications } from "@/features/devices/push-token";
+import { NOTIFICATION_COLORS } from "@/lib/notification-colors";
 import { isRunningInExpoGo } from "expo";
 import type { QueryClient } from "@tanstack/react-query";
 import { Alert, Platform } from "react-native";
@@ -130,6 +131,8 @@ export const ensureTicketPushChannel = async () => {
     await Notifications.setNotificationChannelAsync(TICKET_PUSH_CHANNEL_ID, {
       name: "Visitas técnicas",
       importance: Notifications.AndroidImportance.HIGH,
+      lightColor: NOTIFICATION_COLORS.brand,
+      enableLights: true,
     });
   } catch {
     return;
@@ -149,6 +152,7 @@ const presentSystemNotice = async (payload: TicketNoticePayload) => {
       title: copy.title,
       body: copy.body,
       sound: true,
+      color: NOTIFICATION_COLORS.brand,
       data: {
         kind: TICKET_PUSH_KIND,
         source: "local",

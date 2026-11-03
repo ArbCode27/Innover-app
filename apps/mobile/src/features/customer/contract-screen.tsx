@@ -10,10 +10,12 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ScreenState } from "@/components/screen-state";
+import { useAuthSession } from "@/features/auth/auth-session";
 import { AccountStatusBadge } from "@/features/customer/account-status-badge";
 import {
   fetchAccountQuote,
   fetchContractSnapshot,
+  initialQuoteFromClientSession,
 } from "@/features/customer/account-quote-gateway";
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react-native";
@@ -53,6 +55,7 @@ const ContractField = ({
 );
 
 export const CustomerContractScreen = () => {
+  const { session } = useAuthSession();
   const contractQuery = useQuery({
     queryKey: ["contract-snapshot"],
     queryFn: fetchContractSnapshot,
@@ -60,6 +63,7 @@ export const CustomerContractScreen = () => {
   const quoteQuery = useQuery({
     queryKey: ["account-quote"],
     queryFn: () => fetchAccountQuote(),
+    initialData: () => initialQuoteFromClientSession(session?.client),
   });
 
   const contract = contractQuery.data;

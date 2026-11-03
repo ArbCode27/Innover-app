@@ -19,7 +19,10 @@ import { useGlassTabBarContentPadding } from "@/components/glass-tab-bar";
 import { ScreenState } from "@/components/screen-state";
 import { useAuthSession } from "@/features/auth/auth-session";
 import { AccountStatusBadge } from "@/features/customer/account-status-badge";
-import { fetchAccountQuote } from "@/features/customer/account-quote-gateway";
+import {
+  fetchAccountQuote,
+  initialQuoteFromClientSession,
+} from "@/features/customer/account-quote-gateway";
 import { fetchHomeFaqPreview } from "@/features/customer/faq-gateway";
 import {
   chromeForSeverity,
@@ -39,12 +42,16 @@ import {
   selectActiveNotice,
   useServiceNoticeStore,
 } from "@/features/customer/service-notice-store";
-import { customerOpenTicketQueryKey } from "@/features/chat/chat-cache";
+import {
+  customerOpenTicketQueryKey,
+  customerTicketsQueryKey,
+} from "@/features/chat/chat-cache";
 import { fetchCustomerOpenTicket } from "@/features/customer/ticket-gateway";
 import { noticeFromUnknown } from "@/lib/user-notice";
 import { cn } from "@/lib/utils";
 import { displayTicketStatus } from "@/features/customer/ticket-status-badge";
 import { formatTicketWindowBreakdown } from "@/features/customer/format-window";
+import type { AppCaso } from "@/types/domain";
 import {
   useNavigation,
   type CompositeNavigationProp,
@@ -68,6 +75,8 @@ import {
   RefreshCw,
   Ticket,
 } from "lucide-react-native";
+import * as React from "react";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 
 const PLAN_BENEFITS = [
   "Velocidad simétrica real sin límites de descarga ni consumo",
@@ -76,11 +85,9 @@ const PLAN_BENEFITS = [
   "Instalación certificada con fibra drop de alta resistencia",
   "Soporte técnico directo y monitoreo continuo 24/7",
 ] as const;
-import * as React from "react";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 
 export const CustomerHomeScreen = () => {
-  const { profile } = useAuthSession();
+  const { session, profile } = useAuthSession();
   const queryClient = useQueryClient();
   const tabBarContentPadding = useGlassTabBarContentPadding();
   const navigation =
@@ -103,12 +110,23 @@ export const CustomerHomeScreen = () => {
   const quoteQuery = useQuery({
     queryKey: ["account-quote"],
     queryFn: () => fetchAccountQuote(),
+    initialData: () => initialQuoteFromClientSession(session?.client),
   });
 
   const ticketQuery = useQuery({
     queryKey: customerOpenTicketQueryKey(profile?.userId),
     queryFn: fetchCustomerOpenTicket,
     enabled: Boolean(profile),
+    initialData: () => {
+      const cached = queryClient.getQueryData<AppCaso[]>(
+        customerTicketsQueryKey(profile?.userId),
+      );
+      return (
+        cached?.find(
+          (item) => item.status === "open" || item.status === "scheduled",
+        ) ?? undefined
+      );
+    },
   });
 
   const faqQuery = useQuery({

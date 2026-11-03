@@ -7,7 +7,6 @@ import {
   MetricBarChart,
   MetricsKpiStrip,
   MetricsRankingList,
-  TopTechnicians,
 } from "@/features/supervisor/metrics-charts";
 import {
   formatCloseHours,
@@ -136,8 +135,6 @@ export const SupervisorMetricsScreen = () => {
               </Text>
             </View>
           </View>
-
-          <TopTechnicians rows={ranked} />
 
           <MetricBarChart
             title="Tickets resueltos"

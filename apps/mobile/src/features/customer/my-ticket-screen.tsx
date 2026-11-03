@@ -17,7 +17,10 @@ import {
   formatTicketInstant,
   formatTicketWindowBreakdown,
 } from "@/features/customer/format-window";
-import { customerTicketsQueryKey } from "@/features/chat/chat-cache";
+import {
+  customerOpenTicketQueryKey,
+  customerTicketsQueryKey,
+} from "@/features/chat/chat-cache";
 import {
   fetchCustomerTicket,
   fetchCustomerTickets,
@@ -27,7 +30,7 @@ import { displayTicketStatus } from "@/features/customer/ticket-status-badge";
 import type { AppCaso } from "@/types/domain";
 import { useNavigation } from "@react-navigation/native";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   ArrowRight,
@@ -44,6 +47,7 @@ import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 
 export const CustomerMyTicketScreen = () => {
   const { profile } = useAuthSession();
+  const queryClient = useQueryClient();
   const tabBarContentPadding = useGlassTabBarContentPadding();
   const navigation =
     useNavigation<BottomTabNavigationProp<CustomerTabParamList>>();
@@ -52,6 +56,12 @@ export const CustomerMyTicketScreen = () => {
     queryKey: customerTicketsQueryKey(profile?.userId),
     queryFn: () => fetchCustomerTickets(),
     enabled: Boolean(profile),
+    initialData: () => {
+      const openTicket = queryClient.getQueryData<AppCaso | null>(
+        customerOpenTicketQueryKey(profile?.userId),
+      );
+      return openTicket ? [openTicket] : undefined;
+    },
   });
 
   const tickets = ticketQuery.data ?? [];
@@ -63,6 +73,7 @@ export const CustomerMyTicketScreen = () => {
     queryKey: ["customer-ticket", listedTicket?.id],
     queryFn: () => fetchCustomerTicket(listedTicket?.id ?? ""),
     enabled: Boolean(listedTicket?.id),
+    initialData: () => listedTicket ?? undefined,
   });
 
   const ticket = detailQuery.data ?? listedTicket;

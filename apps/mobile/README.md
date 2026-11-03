@@ -51,6 +51,18 @@ exige un APK nuevo.
 3. Vivo → Supabase `postgres_changes` con `GET /api/app/realtime-token`. Si Realtime no está: polling 5 s.
 4. Tickets → `GET /api/app/tickets` (lista y `:id`). El cliente no crea tickets.
 5. Push → `POST /api/app/devices` cuando hay token Expo/FCM.
+
+## Push Android (FCM / Expo)
+
+- `google-services.json` vive en `apps/mobile/` y se referencia con
+  `expo.android.googleServicesFile` (paquete `ve.innover.mobile`).
+- Eso registra el APK con FCM. Para que **Expo Push** pueda enviar
+  notificaciones, en [expo.dev](https://expo.dev) → Credentials → Android
+  hay que subir además la **clave de cuenta de servicio FCM V1**
+  (Firebase → Configuración → Cuentas de servicio → Generar clave privada).
+  Ese JSON de cuenta de servicio **no** va al repo.
+- Tras cambiar FCM o `google-services.json`, regenera el APK:
+  `pnpm build:android:preview` desde `apps/mobile`.
 6. `SESSION_EXPIRED` / 401 autenticado → logout.
 
 Sin red la UI muestra «Sin conexión». Siempre se muestra `body.error` del API.

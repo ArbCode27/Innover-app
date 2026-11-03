@@ -126,6 +126,13 @@ export const AuthSessionProvider = ({
           }
         }
 
+        // Establecer la sesión guardada inmediatamente para arranque instantáneo (0ms de espera)
+        if (!cancelled) {
+          setSession(stored);
+          setIsReady(true);
+        }
+
+        // Hidratar realtime en segundo plano sin bloquear el arranque ni la UI
         try {
           const hydrated = await hydrateRealtime(stored);
           if (!cancelled) {
@@ -136,10 +143,9 @@ export const AuthSessionProvider = ({
           if (error instanceof UnauthorizedError) {
             await clearSession();
             await clearBiometricSession();
-            return;
-          }
-          if (!cancelled) {
-            setSession(stored);
+            if (!cancelled) {
+              setSession(null);
+            }
           }
         }
       } finally {

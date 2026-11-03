@@ -5,6 +5,7 @@ import type {
   ApiPayment,
   ApiPendingInvoice,
   AppChannelClient,
+  AppChannelSession,
 } from "@/types/app-channel";
 import type {
   AccountQuote,
@@ -85,6 +86,42 @@ export const mapApiBilling = (payload: ApiBillingResponse): AccountQuote => ({
   contractId: payload.contract_id,
   pendingInvoices: (payload.pending_invoices || []).map(mapApiPendingInvoice),
 });
+
+export const initialQuoteFromClientSession = (
+  client: AppChannelSession["client"] | null | undefined,
+): AccountQuote | undefined => {
+  if (!client) {
+    return undefined;
+  }
+
+  const debtUsdFormatted =
+    typeof client.debt === "number" && client.debt > 0
+      ? `$${client.debt.toFixed(2).replace(".", ",")}`
+      : client.hasDebt
+        ? "—"
+        : "$0,00";
+
+  return {
+    accountStatus: mapAccountStatus(client.account),
+    serviceSuspended: Boolean(client.serviceSuspended),
+    hasDebt: Boolean(client.hasDebt),
+    debtUsdFormatted,
+    debtBsFormatted: null,
+    bcvRateDisplay: null,
+    officeClosed: false,
+    nextOpenLabel: null,
+    planName: client.planName ?? client.plan ?? null,
+    zone: client.zone ?? null,
+    periodLabel: null,
+    dueHint: null,
+    pendingInvoices: [],
+    wisproLinked: Boolean(client.wisproLinked),
+    contractState: client.contractState ?? null,
+    contractStateLabel: client.contractStateLabel ?? null,
+    contractId: client.contractId ?? null,
+    billingStale: false,
+  };
+};
 
 export const mapApiContracts = (
   payload: ApiContractsResponse,

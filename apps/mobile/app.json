@@ -6,6 +6,15 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
+    "notification": {
+      "icon": "./assets/notification-icon.png",
+      "color": "#336CFF"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "ve.innover.mobile",
@@ -18,6 +27,7 @@
     },
     "android": {
       "package": "ve.innover.mobile",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
@@ -67,6 +77,7 @@
       [
         "expo-notifications",
         {
+          "icon": "./assets/notification-icon.png",
           "color": "#336CFF",
           "defaultChannel": "innover-info"
         }
@@ -76,8 +87,14 @@
         {
           "backgroundColor": "#FFFFFF",
           "image": "./assets/splash.png",
-          "imageWidth": 260,
+          "imageWidth": 200,
           "resizeMode": "contain",
+          "ios": {
+            "imageWidth": 200
+          },
+          "android": {
+            "imageWidth": 130
+          },
           "dark": {
             "backgroundColor": "#FFFFFF",
             "image": "./assets/splash.png"

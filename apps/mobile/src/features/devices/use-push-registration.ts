@@ -1,3 +1,4 @@
+import { openAlertsOrQueue } from "@/app/navigation-ref";
 import { useAuthSession } from "@/features/auth/auth-session";
 import {
   ensureChatPushChannel,
@@ -14,17 +15,44 @@ import {
 } from "@/features/customer/ticket-notification";
 import { registerPushIfPossible } from "@/features/devices/devices-gateway";
 import { canUseNativeNotifications } from "@/features/devices/push-token";
+import { registerAllNotificationChannels } from "@/lib/notification-channels";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { AppState, type AppStateStatus } from "react-native";
 
 let coldStartResponseHandled = false;
 
+const asRecord = (value: unknown): Record<string, unknown> => {
+  if (!value || typeof value !== "object") {
+    return {};
+  }
+  return value as Record<string, unknown>;
+};
+
+const isNetworkAlertPush = (data: unknown) => {
+  const row = asRecord(data);
+  return (
+    row.kind === "network_alert" ||
+    row.kind === "outage" ||
+    row.kind === "service_notice" ||
+    row.severity === "critical"
+  );
+};
+
 const routeNotificationData = (
   queryClient: QueryClient,
   data: unknown,
   mode: "received" | "response",
 ) => {
+  if (isNetworkAlertPush(data)) {
+    void queryClient.invalidateQueries({ queryKey: ["supervisor-tickets"] });
+    void queryClient.invalidateQueries({ queryKey: ["technician-tickets"] });
+    void queryClient.invalidateQueries({ queryKey: ["customer-tickets"] });
+    if (mode === "response") {
+      openAlertsOrQueue();
+    }
+    return;
+  }
   if (isFieldTicketPush(data)) {
     if (mode === "response") {
       void handleTicketPushResponse(queryClient, data);
@@ -69,12 +97,22 @@ export const usePushRegistration = () => {
           return;
         }
 
+        await registerAllNotificationChannels(Notifications);
         await ensureChatPushChannel();
         await ensureTicketPushChannel();
 
         Notifications.setNotificationHandler({
           handleNotification: async (notification) => {
             const data = notification.request.content.data;
+            if (isNetworkAlertPush(data)) {
+              return {
+                shouldShowAlert: true,
+                shouldPlaySound: true,
+                shouldSetBadge: false,
+                shouldShowBanner: true,
+                shouldShowList: true,
+              };
+            }
             if (isFieldTicketPush(data)) {
               const show = shouldShowTicketBanner(data);
               return {

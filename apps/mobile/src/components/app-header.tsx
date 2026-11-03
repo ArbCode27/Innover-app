@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
-import { InnoverLogo } from "@/components/brand-logo";
+import { InnoverIcon, InnoverLogo } from "@/components/brand-logo";
 import { SessionSideMenu } from "@/components/session-side-menu";
 import { useAuthSession } from "@/features/auth/auth-session";
 import { fetchAccountQuote } from "@/features/customer/account-quote-gateway";
@@ -162,7 +162,12 @@ export const AppHeader = ({
           <DialogHeader>
             <View className="flex-row items-center justify-between pr-6">
               <View className="flex-row items-center gap-2">
-                <Icon as={Bell} size={18} className="text-primary" />
+                <View className="size-7 items-center justify-center rounded-lg bg-primary/10">
+                  <InnoverIcon
+                    size={18}
+                    tone={topSeverity ? chromeForSeverity(topSeverity).tone : "brand"}
+                  />
+                </View>
                 <DialogTitle className="text-base font-bold">
                   Notificaciones
                 </DialogTitle>
@@ -184,11 +189,14 @@ export const AppHeader = ({
 
           <View className="gap-2.5 pt-1">
             {notices.length === 0 ? (
-              <View className="rounded-xl border border-border/80 bg-muted/20 p-3">
+              <View className="items-center rounded-xl border border-border/80 bg-muted/20 p-4 text-center">
+                <View className="mb-2 size-10 items-center justify-center rounded-full bg-primary/10">
+                  <InnoverIcon size={20} tone="brand" />
+                </View>
                 <Text className="text-xs font-semibold text-foreground">
                   No hay avisos del servicio
                 </Text>
-                <Text className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                <Text className="mt-1 text-center text-[11px] leading-relaxed text-muted-foreground">
                   Cuando haya un corte, una alerta de potencia o un trabajo en
                   tu zona, lo verás aquí.
                 </Text>

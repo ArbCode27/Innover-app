@@ -86,6 +86,10 @@ export const fetchTeamSnapshot = async (profile: AppProfile | null) => {
 };
 
 /** Detalle de lectura: busca en pending/done/today (API field_tickets). */
+let cachedSupervisorTechDirectory: { id: string; is_supervisor: boolean }[] | null = null;
+let lastTechDirectoryFetchAt = 0;
+const TECH_DIRECTORY_TTL_MS = 5 * 60 * 1000;
+
 export const fetchSupervisorTicketDetail = async (
   profile: AppProfile | null,
   casoId: string,
@@ -100,11 +104,17 @@ export const fetchSupervisorTicketDetail = async (
     return found ? { ...found } : null;
   }
 
+  // Ejecución en paralelo de los estados para evitar 3 peticiones secuenciales lentas
   const filters: TeamTicketFilter[] = ["pending", "done", "today"];
-  for (const filter of filters) {
-    const payload = await apiClient.getSupervisorTickets({
-      status: statusForFilter(filter),
-    });
+  const payloads = await Promise.all(
+    filters.map((filter) =>
+      apiClient.getSupervisorTickets({
+        status: statusForFilter(filter),
+      }),
+    ),
+  );
+
+  for (const payload of payloads) {
     const mapped = mapApiTickets(payload.tickets || []);
     const found = mapped.find((caso) => caso.id === casoId);
     if (found) {
@@ -183,13 +193,50 @@ export const fetchSupervisorMetrics = async (
     });
   }
 
-  const [payload, directoryPayload] = await Promise.all([
-    apiClient.getSupervisorMetrics(range),
-    apiClient.getSupervisorTechnicians(),
-  ]);
+  const now = Date.now();
+  let directory = cachedSupervisorTechDirectory;
+  if (!directory || now - lastTechDirectoryFetchAt > TECH_DIRECTORY_TTL_MS) {
+    const [payload, directoryPayload] = await Promise.all([
+      apiClient.getSupervisorMetrics(range),
+      apiClient.getSupervisorTechnicians(),
+    ]);
+    cachedSupervisorTechDirectory = directoryPayload.technicians || [];
+    lastTechDirectoryFetchAt = now;
+    directory = cachedSupervisorTechDirectory;
 
+    const fieldTechIds = new Set(
+      directory
+        .filter((item) => !item.is_supervisor)
+        .map((item) => item.id),
+    );
+
+    return (payload.metrics || [])
+      .map((row) => ({
+        technicianId: row.technician_id,
+        name: row.name,
+        assigned: row.assigned,
+        pending: row.pending,
+        closed: row.closed,
+        closeRatePct: row.close_rate_pct,
+        avgCloseHours: row.avg_close_hours,
+      }))
+      .filter((row) => {
+        if (excludedManagers.has(row.technicianId)) {
+          return false;
+        }
+        if (selfName && isSamePersonName(row.name, selfName)) {
+          return false;
+        }
+        if (fieldTechIds.size > 0 && !fieldTechIds.has(row.technicianId)) {
+          return false;
+        }
+        return true;
+      });
+  }
+
+  const payload = await apiClient.getSupervisorMetrics(range);
   const fieldTechIds = new Set(
-    (directoryPayload.technicians || [])
+    directory
       .filter((item) => !item.is_supervisor)
       .map((item) => item.id),
   );
@@ -211,7 +258,6 @@ export const fetchSupervisorMetrics = async (
       if (selfName && isSamePersonName(row.name, selfName)) {
         return false;
       }
-      // Si el directorio trae roles, solo técnicos de campo.
       if (fieldTechIds.size > 0 && !fieldTechIds.has(row.technicianId)) {
         return false;
       }

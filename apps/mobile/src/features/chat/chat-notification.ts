@@ -3,6 +3,7 @@ import { catchUpChannel } from "@/features/chat/catch-up";
 import { useChatFocusStore } from "@/features/chat/chat-focus-store";
 import { handleInboundPush } from "@/features/devices/devices-gateway";
 import { canUseNativeNotifications } from "@/features/devices/push-token";
+import { NOTIFICATION_COLORS } from "@/lib/notification-colors";
 import type { QueryClient } from "@tanstack/react-query";
 
 export const CHAT_PUSH_CHANNEL_ID = "star-chat";
@@ -72,6 +73,8 @@ export const ensureChatPushChannel = async () => {
     await Notifications.setNotificationChannelAsync(CHAT_PUSH_CHANNEL_ID, {
       name: "Mensajes",
       importance: Notifications.AndroidImportance.HIGH,
+      lightColor: NOTIFICATION_COLORS.brand,
+      enableLights: true,
     });
   } catch {
     return;

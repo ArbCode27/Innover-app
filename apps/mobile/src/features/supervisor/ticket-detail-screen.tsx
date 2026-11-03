@@ -19,8 +19,9 @@ import { TicketPriorityBadge } from "@/features/technician/ticket-priority-badge
 import { ticketPriorityChrome } from "@/features/technician/ticket-priority";
 import { toUserFacingMessage } from "@/lib/user-facing-error";
 import { cn } from "@/lib/utils";
+import type { AppCaso } from "@/types/domain";
 import { useRoute, type RouteProp } from "@react-navigation/native";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
   CalendarCheck2,
@@ -68,15 +69,23 @@ const InfoRow = ({
 
 export const SupervisorTicketDetailScreen = () => {
   const { profile } = useAuthSession();
+  const queryClient = useQueryClient();
   const route =
     useRoute<RouteProp<SupervisorStackParamList, "TicketDetalle">>();
   const casoId = route.params.casoId;
   const [mapsError, setMapsError] = React.useState<string | null>(null);
 
+  const cachedTeam = queryClient.getQueryData<{ tickets: AppCaso[] }>([
+    "supervisor-team",
+    profile?.userId,
+  ]);
+  const initialTicket = cachedTeam?.tickets?.find((t) => t.id === casoId);
+
   const detailQuery = useQuery({
     queryKey: ["supervisor-ticket", profile?.userId, casoId],
     queryFn: () => fetchSupervisorTicketDetail(profile, casoId),
     enabled: profile?.role === "supervisor" && Boolean(casoId),
+    initialData: initialTicket,
   });
 
   const caso = detailQuery.data ?? null;

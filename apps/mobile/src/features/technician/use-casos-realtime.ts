@@ -36,18 +36,18 @@ export const useTechnicianCasosRealtime = (employeeId: string | null) => {
     }
 
     const timer = setInterval(() => {
-      void queryClient.invalidateQueries({ queryKey: ["technician-queue"] });
-      void queryClient.invalidateQueries({ queryKey: ["technician-resolved"] });
-      void queryClient.invalidateQueries({ queryKey: ["technician-caso"] });
-      void queryClient.invalidateQueries({ queryKey: ["supervisor-team"] });
-      void queryClient.invalidateQueries({
-        queryKey: ["supervisor-technician-queue"],
-      });
-      void queryClient.invalidateQueries({ queryKey: ["supervisor-metrics"] });
-    }, 20_000);
+      if (session?.role === "technician") {
+        void queryClient.invalidateQueries({ queryKey: ["technician-queue"] });
+        void queryClient.invalidateQueries({ queryKey: ["technician-resolved"] });
+        void queryClient.invalidateQueries({ queryKey: ["technician-caso"] });
+      } else if (session?.role === "supervisor") {
+        void queryClient.invalidateQueries({ queryKey: ["supervisor-team"] });
+        void queryClient.invalidateQueries({ queryKey: ["supervisor-metrics"] });
+      }
+    }, 30_000);
 
     return () => {
       clearInterval(timer);
     };
-  }, [employeeId, isLive, queryClient, session?.realtime]);
+  }, [employeeId, isLive, queryClient, session?.realtime, session?.role]);
 };
