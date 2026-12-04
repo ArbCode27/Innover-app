@@ -51,11 +51,11 @@ type MessageBubbleProps = {
   isLastInGroup: boolean;
 };
 
-export const MessageBubble = ({
+export const MessageBubble = React.memo(function MessageBubble({
   message,
   showAuthor,
   isLastInGroup,
-}: MessageBubbleProps) => {
+}: MessageBubbleProps) {
   const isMine = message.type === "in";
   const author = incomingAuthor(message);
   const body = message.caption?.trim() || message.content;
@@ -185,11 +185,11 @@ export const MessageBubble = ({
           {message.status === "failed" ? (
             <View className="flex-row items-center gap-1">
               <Icon as={TriangleAlert} size={12} className="text-destructive" />
-              <Text className="text-[10px] text-destructive">No se envió</Text>
+              <Text className="text-xs text-destructive">No se envió</Text>
             </View>
           ) : null}
           {message.createdAt ? (
-            <Text className="text-[10px] text-muted-foreground">
+            <Text className="text-xs text-muted-foreground">
               {formatMessageTime(message.createdAt)}
             </Text>
           ) : null}
@@ -203,4 +203,4 @@ export const MessageBubble = ({
       </View>
     </View>
   );
-};
+});

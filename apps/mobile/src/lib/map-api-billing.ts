@@ -6,11 +6,13 @@ import type {
   ApiPendingInvoice,
   AppChannelClient,
   AppChannelSession,
+  BillingSystemApi,
 } from "@/types/app-channel";
 import type {
   AccountQuote,
   AppPaymentRecord,
   AppPendingInvoice,
+  BillingSystem,
   ClientAccountStatus,
   ContractSnapshot,
 } from "@/types/domain";
@@ -31,27 +33,68 @@ export const mapAccountStatus = (
   return "Prospecto";
 };
 
-export const mapApiAppClient = (client: ApiAppClient): AppChannelClient => ({
-  id: client.id,
-  name: client.name,
-  phone: client.phone,
-  cedula: client.cedula ?? undefined,
-  appEnabled: client.app_enabled,
-  zone: client.zone,
-  wisproLinked: client.wispro_linked,
-  wisproId: client.wispro_id,
-  account: client.account,
-  plan: client.plan,
-  debt: client.debt,
-  hasDebt: client.has_debt,
-  serviceSuspended: client.service_suspended,
-  contractState: client.contract_state,
-  contractStateLabel: client.contract_state_label,
-  contractId: client.contract_id,
-  planName: client.plan_name,
-  pppProfile: client.ppp_profile,
-  calculatedAt: client.calculated_at,
-});
+export const mapBillingSystem = (
+  value: BillingSystemApi | string | null | undefined,
+): BillingSystem => {
+  if (value === "wispro" || value === "sae") {
+    return value;
+  }
+  return null;
+};
+
+/**
+ * Compat con backends viejos que no mandan `service_linked`:
+ * service_linked = wispro_linked || sae_linked || wispro_id || sae_abonado_id.
+ */
+export const resolveServiceLinked = (input: {
+  service_linked?: boolean | null;
+  wispro_linked?: boolean | null;
+  sae_linked?: boolean | null;
+  wispro_id?: string | null;
+  sae_abonado_id?: string | null;
+}): boolean => {
+  if (typeof input.service_linked === "boolean") {
+    return input.service_linked;
+  }
+  return Boolean(
+    input.wispro_linked ||
+      input.sae_linked ||
+      input.wispro_id ||
+      input.sae_abonado_id,
+  );
+};
+
+export const mapApiAppClient = (client: ApiAppClient): AppChannelClient => {
+  const wisproLinked = Boolean(client.wispro_linked);
+  const saeLinked = Boolean(client.sae_linked);
+  return {
+    id: client.id,
+    name: client.name,
+    phone: client.phone,
+    cedula: client.cedula ?? undefined,
+    appEnabled: client.app_enabled,
+    zone: client.zone,
+    serviceLinked: resolveServiceLinked(client),
+    billingSystem: mapBillingSystem(client.billing_system),
+    wisproLinked,
+    wisproId: client.wispro_id,
+    saeLinked,
+    saeAbonadoId: client.sae_abonado_id ?? null,
+    account: client.account,
+    plan: client.plan,
+    debt: client.debt,
+    hasDebt: client.has_debt,
+    serviceSuspended: client.service_suspended,
+    contractState: client.contract_state,
+    contractStateLabel: client.contract_state_label,
+    contractId: client.contract_id,
+    planName: client.plan_name,
+    pppProfile: client.ppp_profile,
+    calculatedAt: client.calculated_at,
+    fechaCorte: client.fecha_corte ?? null,
+    suscripcion: client.suscripcion ?? null,
+  };
+};
 
 export const mapApiPendingInvoice = (
   invoice: ApiPendingInvoice,
@@ -79,7 +122,18 @@ export const mapApiBilling = (payload: ApiBillingResponse): AccountQuote => ({
   zone: payload.zone,
   periodLabel: payload.period_label,
   dueHint: payload.due_hint,
-  wisproLinked: Boolean(payload.wispro_linked),
+  serviceLinked: resolveServiceLinked({
+    service_linked: payload.service_linked,
+    wispro_linked: payload.wispro_linked,
+    sae_linked: payload.sae_linked,
+    wispro_id: payload.client?.wispro_id,
+    sae_abonado_id: payload.client?.sae_abonado_id,
+  }),
+  billingSystem: mapBillingSystem(
+    payload.billing_system ?? payload.client?.billing_system,
+  ),
+  fechaCorte: payload.fecha_corte ?? payload.client?.fecha_corte ?? null,
+  suscripcion: payload.suscripcion ?? payload.client?.suscripcion ?? null,
   billingStale: Boolean(payload.billing_stale),
   contractState: payload.contract_state,
   contractStateLabel: payload.contract_state_label,
@@ -115,11 +169,51 @@ export const initialQuoteFromClientSession = (
     periodLabel: null,
     dueHint: null,
     pendingInvoices: [],
-    wisproLinked: Boolean(client.wisproLinked),
+    serviceLinked: resolveServiceLinked({
+      service_linked: client.serviceLinked,
+      wispro_linked: client.wisproLinked,
+      sae_linked: client.saeLinked,
+      wispro_id: client.wisproId,
+      sae_abonado_id: client.saeAbonadoId,
+    }),
+    billingSystem: mapBillingSystem(client.billingSystem),
+    fechaCorte: client.fechaCorte ?? null,
+    suscripcion: client.suscripcion ?? null,
     contractState: client.contractState ?? null,
     contractStateLabel: client.contractStateLabel ?? null,
     contractId: client.contractId ?? null,
     billingStale: false,
+  };
+};
+
+/** Semilla de Contrato desde la sesión para no bloquear la UI en el primer GET. */
+export const initialContractFromClientSession = (
+  client: AppChannelSession["client"] | null | undefined,
+): ContractSnapshot | undefined => {
+  if (!client) {
+    return undefined;
+  }
+
+  return {
+    holderName: client.name ?? null,
+    cedula: client.cedula ?? null,
+    cedulaDisplay: client.cedula ?? null,
+    planName: client.planName ?? client.plan ?? null,
+    zone: client.zone ?? null,
+    contractState: client.contractState ?? null,
+    contractStateLabel: client.contractStateLabel ?? null,
+    contractId: client.contractId ?? null,
+    accountStatus: mapAccountStatus(client.account),
+    serviceLinked: resolveServiceLinked({
+      service_linked: client.serviceLinked,
+      wispro_linked: client.wisproLinked,
+      sae_linked: client.saeLinked,
+      wispro_id: client.wisproId,
+      sae_abonado_id: client.saeAbonadoId,
+    }),
+    billingSystem: mapBillingSystem(client.billingSystem),
+    pppoeUsername: null,
+    ipAddress: null,
   };
 };
 
@@ -143,7 +237,12 @@ export const mapApiContracts = (
     contractStateLabel: primary?.state_label ?? null,
     contractId: primary?.id ?? null,
     accountStatus: mapAccountStatus(payload.account_status),
-    wisproLinked: Boolean(payload.wispro_linked),
+    serviceLinked: resolveServiceLinked({
+      service_linked: payload.service_linked,
+      wispro_linked: payload.wispro_linked,
+      sae_linked: payload.sae_linked,
+    }),
+    billingSystem: mapBillingSystem(payload.billing_system),
     pppoeUsername: primary?.pppoe_username ?? null,
     ipAddress: null,
   };

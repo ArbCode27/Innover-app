@@ -7,6 +7,7 @@ export type UserNotice = {
 export const API_ERROR_CODES = {
   SESSION_EXPIRED: "SESSION_EXPIRED",
   NETWORK: "NETWORK",
+  TIMEOUT: "TIMEOUT",
   APP_SECRET_MISSING: "APP_SECRET_MISSING",
   WRONG_PASSWORD: "WRONG_PASSWORD",
   INVALID_SECRET: "INVALID_SECRET",
@@ -16,19 +17,28 @@ export const API_ERROR_CODES = {
 const TITLE_BY_CODE: Record<string, string> = {
   [API_ERROR_CODES.SESSION_EXPIRED]: "Tu sesión venció",
   [API_ERROR_CODES.NETWORK]: "Sin conexión",
+  [API_ERROR_CODES.TIMEOUT]: "Tardó demasiado",
   [API_ERROR_CODES.APP_SECRET_MISSING]: "No pudimos entrar",
   [API_ERROR_CODES.WRONG_PASSWORD]: "Contraseña incorrecta",
   [API_ERROR_CODES.INVALID_SECRET]: "No pudimos entrar",
   APP_DISABLED: "App deshabilitada",
   CLIENT_NOT_FOUND: "Cédula no encontrada",
   CEDULA_INVALID: "Cédula inválida",
-  ORGANIZATION_INACTIVE: "Organización inactiva",
+  ORGANIZATION_INACTIVE: "Proveedor no disponible",
 };
 
 export const NETWORK_NOTICE: UserNotice = {
   title: "Sin conexión",
-  description: "Sin conexión",
+  description:
+    "No pudimos hablar con el servidor. Revisa tu señal e inténtalo de nuevo.",
   code: API_ERROR_CODES.NETWORK,
+};
+
+export const TIMEOUT_NOTICE: UserNotice = {
+  title: "Tardó demasiado",
+  description:
+    "El servidor no respondió a tiempo. Tu internet puede estar bien; inténtalo de nuevo.",
+  code: API_ERROR_CODES.TIMEOUT,
 };
 
 export const isNetworkFailure = (error: unknown) => {
@@ -43,6 +53,22 @@ export const isNetworkFailure = (error: unknown) => {
     message === "sin conexión" ||
     message.includes("network error") ||
     message.includes("network request failed")
+  );
+};
+
+export const isTimeoutFailure = (error: unknown) => {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  if (error.name === "TimeoutError" || error.name === "AbortError") {
+    return true;
+  }
+  const message = error.message.toLowerCase();
+  return (
+    message === "aborted" ||
+    message.includes("timed out") ||
+    message.includes("timeout") ||
+    message === "tardó demasiado"
   );
 };
 
@@ -73,10 +99,16 @@ export const noticeFromUnknown = (
 ): UserNotice => {
   if (error && typeof error === "object" && "message" in error) {
     const maybe = error as { message: string; code?: string; name?: string };
+    if (maybe.name === "TimeoutError" || maybe.code === API_ERROR_CODES.TIMEOUT) {
+      return TIMEOUT_NOTICE;
+    }
     if (maybe.name === "NetworkError" || maybe.code === API_ERROR_CODES.NETWORK) {
       return NETWORK_NOTICE;
     }
     if (typeof maybe.message === "string" && maybe.message.trim()) {
+      if (isTimeoutFailure(error)) {
+        return TIMEOUT_NOTICE;
+      }
       if (isNetworkFailure(error)) {
         return NETWORK_NOTICE;
       }
@@ -86,11 +118,15 @@ export const noticeFromUnknown = (
       );
     }
   }
+  if (isTimeoutFailure(error)) {
+    return TIMEOUT_NOTICE;
+  }
   if (isNetworkFailure(error)) {
     return NETWORK_NOTICE;
   }
   return {
     title: fallbackTitle,
-    description: "Inténtalo de nuevo. Si sigue fallando, comunícate con Innover.",
+    description:
+      "Inténtalo de nuevo. Si sigue fallando, comunícate con tu proveedor.",
   };
 };

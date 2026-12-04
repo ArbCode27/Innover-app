@@ -29,9 +29,7 @@ import {
   resolveHomeLinkState,
   SIMULATOR_LABEL,
 } from "@/features/customer/service-notice-appearance";
-import {
-  SERVICE_NOTICE_KINDS,
-} from "@/features/customer/service-notice-gateway";
+import { SERVICE_NOTICE_KINDS } from "@/features/customer/service-notice-gateway";
 import {
   canPresentLocalServiceNotice,
   presentLocalServiceNotice,
@@ -47,6 +45,7 @@ import {
   customerTicketsQueryKey,
 } from "@/features/chat/chat-cache";
 import { fetchCustomerOpenTicket } from "@/features/customer/ticket-gateway";
+import { organizationLegalDisplayName } from "@/lib/map-api-organization";
 import { noticeFromUnknown } from "@/lib/user-notice";
 import { cn } from "@/lib/utils";
 import { displayTicketStatus } from "@/features/customer/ticket-status-badge";
@@ -59,11 +58,11 @@ import {
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { LucideIcon } from "lucide-react-native";
 import {
   AlertTriangle,
   ArrowRight,
   Check,
-  CheckCircle2,
   ChevronRight,
   CreditCard,
   FileText,
@@ -74,6 +73,7 @@ import {
   MapPin,
   RefreshCw,
   Ticket,
+  Wifi,
 } from "lucide-react-native";
 import * as React from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
@@ -85,6 +85,87 @@ const PLAN_BENEFITS = [
   "Instalación certificada con fibra drop de alta resistencia",
   "Soporte técnico directo y monitoreo continuo 24/7",
 ] as const;
+
+type QuickActionProps = {
+  icon: LucideIcon;
+  label: string;
+  onPress: () => void;
+  tone?: "primary" | "muted" | "danger";
+};
+
+const QuickAction = ({
+  icon,
+  label,
+  onPress,
+  tone = "muted",
+}: QuickActionProps) => {
+  const toneClass =
+    tone === "primary"
+      ? "bg-primary"
+      : tone === "danger"
+        ? "bg-destructive/10"
+        : "bg-card";
+  const iconClass =
+    tone === "primary"
+      ? "text-primary-foreground"
+      : tone === "danger"
+        ? "text-destructive"
+        : "text-foreground";
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      className="w-[72px] items-center gap-2 active:opacity-80">
+      <View
+        className={cn(
+          "size-14 items-center justify-center rounded-full border border-border/60 shadow-sm shadow-black/5",
+          toneClass,
+        )}>
+        <Icon as={icon} size={20} className={iconClass} />
+      </View>
+      <Text className="text-center text-[11px] font-semibold text-foreground">
+        {label}
+      </Text>
+    </Pressable>
+  );
+};
+
+const MetricCard = ({
+  label,
+  value,
+  hint,
+  accentClass,
+  className,
+}: {
+  label: string;
+  value: string;
+  hint?: string | null;
+  accentClass: string;
+  className?: string;
+}) => (
+  <View
+    className={cn(
+      "min-w-0 rounded-3xl border border-border/60 bg-card p-3.5 shadow-sm shadow-black/5",
+      className,
+    )}>
+    <View className="mb-2.5 flex-row items-center gap-1.5">
+      <View className={cn("size-2 rounded-full opacity-40", accentClass)} />
+      <Text className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+        {label}
+      </Text>
+    </View>
+    <Text className="text-base font-black tracking-tight text-foreground" numberOfLines={1}>
+      {value}
+    </Text>
+    {hint ? (
+      <Text className="mt-0.5 text-[10px] text-muted-foreground" numberOfLines={1}>
+        {hint}
+      </Text>
+    ) : null}
+  </View>
+);
 
 export const CustomerHomeScreen = () => {
   const { session, profile } = useAuthSession();
@@ -133,9 +214,6 @@ export const CustomerHomeScreen = () => {
     queryKey: ["customer-faq-preview"],
     queryFn: fetchHomeFaqPreview,
   });
-
-  const isRefreshing =
-    isPullRefreshing || quoteQuery.isRefetching || ticketQuery.isRefetching;
 
   const handleRefresh = () => {
     setIsPullRefreshing(true);
@@ -202,10 +280,13 @@ export const CustomerHomeScreen = () => {
   const contractLabel =
     quote?.contractStateLabel ||
     quote?.contractId ||
-    (quote?.wisproLinked === false ? "Sin vínculo Wispro" : null);
+    (quote?.serviceLinked === false ? "Sin vínculo" : null);
   const zoneName = quote?.zone?.trim() || null;
   const planName = quote?.planName?.trim() || null;
   const debtUsdLabel = quote?.debtUsdFormatted ?? "—";
+  const organizationLegalName = organizationLegalDisplayName(
+    session?.organization,
+  );
 
   return (
     <ScrollView
@@ -214,108 +295,107 @@ export const CustomerHomeScreen = () => {
       contentContainerStyle={tabBarContentPadding}
       refreshControl={
         <RefreshControl
-          refreshing={isRefreshing && !quoteQuery.isPending}
+          refreshing={isPullRefreshing}
           onRefresh={handleRefresh}
         />
       }>
-      {/* 1. Header Hero Oficial Conexiones Innover Flow */}
-      <View className="overflow-hidden rounded-3xl border border-border/80 bg-card/95 shadow-xl shadow-black/10">
-        {/* Franja de Acento Tricolor Oficial (Carmesí Innover -> Azul Cobalto -> Cian FTTH) */}
-        <View className="h-1.5 w-full flex-row">
-          <View className="h-full flex-1 bg-destructive" />
-          <View className="h-full flex-1 bg-primary" />
-          <View className="h-full flex-1 bg-cyan-400" />
-        </View>
-
-        <View className="p-4 gap-3.5">
-          {/* Fila Superior: Pill de Conexión + Cédula + Botón Actualizar */}
-          <View className="flex-row items-center justify-between gap-2">
-            <View className="flex-row items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 dark:bg-cyan-950/40">
-              <View className="size-2 rounded-full bg-cyan-500 shadow-sm shadow-cyan-400 dark:bg-cyan-400" />
-              <Text className="text-[10px] font-extrabold tracking-wider text-cyan-800 uppercase dark:text-cyan-300">
-                FIBRA ÓPTICA FTTH DIRECTA
-              </Text>
-            </View>
-
-            <View className="flex-row items-center gap-1.5">
+      <View className="gap-3">
+        <View className="flex-row items-start justify-between gap-3">
+          <View className="min-w-0 flex-1 gap-1.5">
+            <View className="flex-row flex-wrap items-center gap-2">
+              <Badge
+                variant="outline"
+                className="border-primary/20 bg-primary/10 px-2.5 py-1">
+                <Text className="text-[10px] font-bold text-primary">
+                  Fibra óptica FTTH
+                </Text>
+              </Badge>
               {subscriberCedula ? (
                 <Badge
                   variant="outline"
-                  className="border-border/70 bg-muted/30 px-2.5 py-1">
+                  className="border-border/70 bg-card px-2.5 py-1">
                   <Text className="text-[10px] font-bold text-muted-foreground">
                     {subscriberCedula}
                   </Text>
                 </Badge>
               ) : null}
-
-              <Pressable
-                onPress={handleRefresh}
-                accessibilityRole="button"
-                accessibilityLabel="Actualizar estado de conexión"
-                hitSlop={8}
-                className="size-8 items-center justify-center rounded-full border border-border/80 bg-card active:bg-muted">
-                <Icon
-                  as={RefreshCw}
-                  size={13}
-                  className={
-                    isRefreshing ? "text-primary" : "text-muted-foreground"
-                  }
-                />
-              </Pressable>
             </View>
-          </View>
-
-          {/* Bloque de Identidad y Saludo */}
-          <View className="gap-1">
-            <View className="flex-row items-center gap-1.5">
-              <View className="size-1.5 rounded-full bg-destructive" />
-              <Text className="text-[10px] font-extrabold tracking-widest text-primary uppercase">
-                INNOVER · PORTAL DE CLIENTES
-              </Text>
-            </View>
-
             <Text className="text-2xl font-black tracking-tight text-foreground">
-              Hola, {subscriberName}
+              {subscriberName}
             </Text>
-
-            <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
+            <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
               {quote?.accountStatus ? (
                 <AccountStatusBadge status={quote.accountStatus} />
               ) : null}
-              {contractLabel ? (
-                <>
-                  <Text className="text-xs text-muted-foreground/60">•</Text>
-                  <Text className="text-xs text-muted-foreground">
-                    {contractLabel}
-                  </Text>
-                </>
-              ) : null}
               {zoneName ? (
-                <>
-                  <Text className="text-xs text-muted-foreground/60">•</Text>
-                  <View className="flex-row items-center gap-1">
-                    <Icon
-                      as={MapPin}
-                      size={11}
-                      className="text-muted-foreground"
-                    />
-                    <Text
-                      className="text-xs text-muted-foreground"
-                      numberOfLines={1}>
-                      {zoneName}
-                    </Text>
-                  </View>
-                </>
+                <View className="flex-row items-center gap-1">
+                  <Icon as={MapPin} size={12} className="text-muted-foreground" />
+                  <Text className="text-xs text-muted-foreground" numberOfLines={1}>
+                    {zoneName}
+                  </Text>
+                </View>
+              ) : null}
+              {contractLabel ? (
+                <Text className="text-xs text-muted-foreground" numberOfLines={1}>
+                  {contractLabel}
+                </Text>
               ) : null}
             </View>
           </View>
+
+          <Pressable
+            onPress={handleRefresh}
+            accessibilityRole="button"
+            accessibilityLabel="Actualizar estado de conexión"
+            hitSlop={8}
+            className="size-11 items-center justify-center rounded-full border border-border/60 bg-card shadow-sm shadow-black/5 active:bg-muted">
+            <Icon
+              as={RefreshCw}
+              size={14}
+              className={
+                isPullRefreshing ? "text-primary" : "text-muted-foreground"
+              }
+            />
+          </Pressable>
         </View>
+
+        {quote ? (
+          <View className="gap-2.5">
+            <View className="flex-row gap-2.5">
+              <MetricCard
+                className="flex-1"
+                label="Estado"
+                value={linkChrome.label}
+                hint="Conexión"
+                accentClass="bg-emerald-500"
+              />
+              <MetricCard
+                className="flex-1"
+                label="Saldo"
+                value={debtUsdLabel}
+                hint={quote.accountStatus}
+                accentClass="bg-primary"
+              />
+            </View>
+            <MetricCard
+              className="w-full"
+              label="Plan"
+              value={
+                quote.serviceLinked
+                  ? planName ?? "Plan contratado"
+                  : "Sin plan"
+              }
+              hint={quote.contractStateLabel}
+              accentClass="bg-cyan-500"
+            />
+          </View>
+        ) : null}
       </View>
 
       <ScreenState
-        isLoading={quoteQuery.isPending}
+        isLoading={quoteQuery.isPending && !quoteQuery.data}
         errorNotice={
-          quoteQuery.isError
+          quoteQuery.isError && !quoteQuery.data
             ? noticeFromUnknown(
                 quoteQuery.error,
                 "No se pudo cargar tu cuenta",
@@ -323,11 +403,27 @@ export const CustomerHomeScreen = () => {
             : null
         }
         onRetry={handleRefresh}>
+        {quoteQuery.isError && quoteQuery.data ? (
+          <Alert icon={Info} className="border-destructive/40 bg-destructive/5">
+            <AlertTitle className="text-xs font-bold">
+              {
+                noticeFromUnknown(
+                  quoteQuery.error,
+                  "No se pudo actualizar tu cuenta",
+                ).title
+              }
+            </AlertTitle>
+            <AlertDescription className="text-[11px] leading-relaxed text-muted-foreground">
+              Mostramos la última información disponible. Desliza para
+              actualizar.
+            </AlertDescription>
+          </Alert>
+        ) : null}
         {quote ? (
           <View className="gap-5">
             {__DEV__ ? (
-              <View className="rounded-2xl border border-border/70 bg-card/70 p-3 gap-2">
-                <Text className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wider">
+              <View className="gap-2 rounded-3xl border border-border/60 bg-card p-3.5 shadow-sm shadow-black/5">
+                <Text className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
                   Simular aviso de red (solo desarrollo)
                 </Text>
                 <View className="flex-row flex-wrap gap-2">
@@ -352,17 +448,15 @@ export const CustomerHomeScreen = () => {
                         accessibilityRole="button"
                         accessibilityLabel={`Simular ${SIMULATOR_LABEL[kind]}`}
                         className={cn(
-                          "min-h-11 min-w-[46%] flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border px-2 py-2",
+                          "min-h-11 min-w-[46%] flex-1 flex-row items-center justify-center gap-1.5 rounded-2xl border px-2 py-2",
                           selected ? chrome.card : "border-border/60 bg-muted/20",
-                        )}
-                      >
+                        )}>
                         <View className={cn("size-2 rounded-full", chrome.badge)} />
                         <Text
                           className={cn(
                             "text-xs font-bold",
                             selected ? chrome.title : "text-muted-foreground",
-                          )}
-                        >
+                          )}>
                           {SIMULATOR_LABEL[kind]}
                         </Text>
                       </Pressable>
@@ -370,13 +464,12 @@ export const CustomerHomeScreen = () => {
                   })}
                 </View>
                 <Button
-                  className="mt-1 h-11 min-h-11 w-full flex-row items-center justify-center gap-2 rounded-xl"
+                  className="mt-1 h-11 min-h-11 w-full flex-row items-center justify-center gap-2 rounded-2xl"
                   disabled={!activeNotice || isSendingDeviceNotice}
                   onPress={() => {
                     void handleSendToPhone();
                   }}
-                  accessibilityLabel="Mostrar este aviso en las notificaciones del teléfono"
-                >
+                  accessibilityLabel="Mostrar este aviso en las notificaciones del teléfono">
                   <Icon as={Bell} size={16} className="text-primary-foreground" />
                   <Text className="text-xs font-bold text-primary-foreground">
                     {isSendingDeviceNotice
@@ -400,32 +493,71 @@ export const CustomerHomeScreen = () => {
 
             {activeNotice ? <ServiceNoticeRow notice={activeNotice} /> : null}
 
+            <View className="gap-2.5">
+              <Text className="px-1 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+                Acciones rápidas
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerClassName="gap-3 px-1">
+                <QuickAction
+                  icon={CreditCard}
+                  label="Pagar"
+                  tone="primary"
+                  onPress={() => navigation.navigate("Facturación")}
+                />
+                <QuickAction
+                  icon={AlertTriangle}
+                  label="Falla"
+                  tone="danger"
+                  onPress={() =>
+                    navigation.navigate("Chat", { intent: "report-outage" })
+                  }
+                />
+                <QuickAction
+                  icon={Headphones}
+                  label="Asesoría"
+                  onPress={() => navigation.navigate("Chat")}
+                />
+                <QuickAction
+                  icon={Ticket}
+                  label="Ticket"
+                  onPress={() => navigation.navigate("Mi ticket")}
+                />
+                <QuickAction
+                  icon={FileText}
+                  label="Contrato"
+                  onPress={() => navigation.navigate("Contrato")}
+                />
+              </ScrollView>
+            </View>
+
             <Card
               className={cn(
-                "overflow-hidden border-2 bg-card shadow-xl shadow-black/20",
+                "overflow-hidden border bg-card py-0 shadow-md shadow-black/5",
                 linkState === "fiber_cut" || linkState === "billing_cut"
-                  ? "border-destructive/70"
+                  ? "border-destructive/40"
                   : linkState === "power_warning"
-                    ? "border-amber-500/60"
+                    ? "border-amber-500/40"
                     : linkState === "zone_work"
-                      ? "border-primary/50"
-                      : "border-emerald-500/50",
+                      ? "border-primary/30"
+                      : "border-border/60",
               )}>
               <View className={cn("h-1.5 w-full", linkChrome.badge)} />
-
-              <CardHeader className="gap-2">
+              <CardHeader className="gap-2 pt-5">
                 <View className="flex-row items-center justify-between gap-2">
                   <View className="flex-1 flex-row items-center gap-2">
-                    <InnoverIcon size={18} tone={linkChrome.tone} />
-                    <CardTitle
-                      className="text-sm font-black tracking-tight"
-                      numberOfLines={1}>
-                      Estado de tu Conexión
+                    <View className="size-10 items-center justify-center rounded-full bg-muted">
+                      <InnoverIcon size={18} tone={linkChrome.tone} />
+                    </View>
+                    <CardTitle className="text-sm font-bold" numberOfLines={1}>
+                      Estado de tu conexión
                     </CardTitle>
                   </View>
                   <View
                     className={cn(
-                      "shrink-0 flex-row items-center gap-1.5 rounded-full border px-2.5 py-0.5",
+                      "shrink-0 flex-row items-center gap-1.5 rounded-full border px-2.5 py-1",
                       linkChrome.card,
                     )}>
                     <View className={cn("size-1.5 rounded-full", linkChrome.badge)} />
@@ -437,7 +569,7 @@ export const CustomerHomeScreen = () => {
 
                 <Text
                   className={cn(
-                    "text-xl font-extrabold tracking-tight",
+                    "text-xl font-black tracking-tight",
                     linkChrome.title,
                   )}>
                   {activeNotice?.title ??
@@ -446,7 +578,7 @@ export const CustomerHomeScreen = () => {
                       : "Fibra óptica activa y estable")}
                 </Text>
 
-                <CardDescription className="text-xs leading-relaxed text-muted-foreground">
+                <CardDescription className="text-xs leading-relaxed">
                   {activeNotice?.body ??
                     (linkState === "billing_cut"
                       ? "Tu servicio está pausado por factura vencida. Al reportar el comprobante, la reconexión queda en revisión."
@@ -454,9 +586,9 @@ export const CustomerHomeScreen = () => {
                 </CardDescription>
               </CardHeader>
 
-              <CardContent className="gap-3 pt-0">
+              <CardContent className="gap-3 pb-5">
                 {linkState === "billing_cut" ? (
-                  <View className="gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3.5">
+                  <View className="gap-2 rounded-2xl border border-destructive/25 bg-destructive/10 p-3.5">
                     <Text className="text-xs font-bold text-destructive">
                       Acción requerida para reconexión
                     </Text>
@@ -468,7 +600,7 @@ export const CustomerHomeScreen = () => {
                       .
                     </Text>
                     <Button
-                      className="mt-1 h-12 min-h-12 w-full flex-row items-center justify-center gap-2 rounded-xl bg-destructive"
+                      className="mt-1 h-12 min-h-12 w-full flex-row items-center justify-center gap-2 rounded-2xl bg-destructive"
                       onPress={() => navigation.navigate("Facturación")}
                       accessibilityLabel="Reportar pago para reconectar">
                       <Icon
@@ -487,7 +619,7 @@ export const CustomerHomeScreen = () => {
                 linkState === "power_warning" ||
                 linkState === "zone_work" ||
                 linkState === "restored" ? (
-                  <View className={cn("gap-2.5 rounded-xl border p-3.5", linkChrome.card)}>
+                  <View className={cn("gap-2.5 rounded-2xl border p-3.5", linkChrome.card)}>
                     {linkState === "power_warning" && openTicket ? (
                       <Text className={cn("text-xs font-bold", linkChrome.title)}>
                         {openTicket.wisproPublicId != null
@@ -503,7 +635,7 @@ export const CustomerHomeScreen = () => {
                     {activeNotice?.cta ? (
                       <Button
                         variant="outline"
-                        className="h-11 min-h-11 w-full flex-row items-center justify-center gap-2 rounded-xl"
+                        className="h-11 min-h-11 w-full flex-row items-center justify-center gap-2 rounded-2xl"
                         onPress={() => {
                           const cta = activeNotice.cta;
                           if (!cta) {
@@ -522,87 +654,30 @@ export const CustomerHomeScreen = () => {
                         />
                       </Button>
                     ) : null}
-                    {linkState === "power_warning" ? (
-                      <Button
-                        variant="outline"
-                        className="h-11 min-h-11 w-full flex-row items-center justify-center gap-2 rounded-xl"
-                        onPress={() => navigation.navigate("Mi ticket")}
-                        accessibilityLabel="Ver seguimiento del ticket">
-                        <Icon as={Ticket} size={15} className={linkChrome.title} />
-                        <Text className={cn("text-xs font-bold", linkChrome.title)}>
-                          Ver seguimiento de mi ticket
-                        </Text>
-                      </Button>
-                    ) : null}
-                  </View>
-                ) : null}
-
-                {linkState === "active" ? (
-                  <View className="gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 dark:bg-emerald-950/20">
-                    <View className="flex-row flex-wrap items-center gap-2">
-                      <View className="flex-row items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1">
-                        <Icon
-                          as={CheckCircle2}
-                          size={13}
-                          className="text-emerald-600 dark:text-emerald-400"
-                        />
-                        <Text className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                          Simetría 1:1 activa
-                        </Text>
-                      </View>
-                    </View>
-                    <Text className="text-[11px] leading-relaxed text-muted-foreground">
-                      Enrutamiento directo para navegación estable en tu hogar.
-                    </Text>
                   </View>
                 ) : null}
               </CardContent>
             </Card>
 
-            {ticketQuery.isError ? (
-              <Alert icon={Info}>
-                <AlertTitle>No se pudo cargar tu visita</AlertTitle>
-                <AlertDescription>
-                  {
-                    noticeFromUnknown(
-                      ticketQuery.error,
-                      "No se pudieron cargar tus visitas",
-                    ).description
-                  }
-                </AlertDescription>
-              </Alert>
-            ) : null}
-
             {openTicket ? (
-              <Card className="overflow-hidden border-2 border-primary/40 bg-card/95 shadow-xl shadow-black/10">
-                <View className="h-1.5 w-full bg-primary" />
-                <CardHeader className="gap-2">
-                  <View className="flex-row items-center justify-between gap-2">
-                    <View className="flex-row items-center gap-2">
-                      <Icon as={Ticket} size={18} className="text-primary" />
-                      <CardTitle className="text-base font-bold">
-                        Visita técnica
-                      </CardTitle>
+              <Card className="border-border/60 bg-card py-0 shadow-md shadow-black/5">
+                <CardHeader className="gap-1.5 pt-5">
+                  <View className="flex-row items-center gap-2">
+                    <View className="size-10 items-center justify-center rounded-full bg-primary/10">
+                      <Icon as={Ticket} size={16} className="text-primary" />
                     </View>
-                    <Badge variant="outline" className="border-primary/40 bg-primary/10">
-                      <Text className="text-[10px] font-bold text-primary">
-                        {displayTicketStatus(
-                          openTicket.status,
-                          openTicket.statusLabel,
-                        )}
-                      </Text>
-                    </Badge>
+                    <CardTitle className="text-base font-bold">
+                      Visita técnica programada
+                    </CardTitle>
                   </View>
-                  <CardDescription className="text-xs">
-                    {openTicket.wisproPublicId != null
-                      ? `Visita #${openTicket.wisproPublicId}`
-                      : "Seguimiento de tu caso de campo"}
+                  <CardDescription>
+                    {displayTicketStatus(
+                      openTicket.status,
+                      openTicket.statusLabel,
+                    )}
                   </CardDescription>
-                  <Text className="text-sm font-bold text-foreground">
-                    {openTicket.title}
-                  </Text>
                 </CardHeader>
-                <CardContent className="gap-3 pt-0">
+                <CardContent className="gap-3 pb-5">
                   <Text className="text-xs text-muted-foreground">
                     {openTicketWindow
                       ? `${openTicketWindow.dateLabel} · ${openTicketWindow.hoursLabel}`
@@ -615,7 +690,7 @@ export const CustomerHomeScreen = () => {
                   ) : null}
                   <Button
                     variant="outline"
-                    className="h-11 min-h-11 w-full flex-row items-center justify-center gap-2 rounded-xl"
+                    className="h-11 min-h-11 w-full flex-row items-center justify-center gap-2 rounded-2xl"
                     onPress={() => navigation.navigate("Mi ticket")}
                     accessibilityLabel="Ver seguimiento del ticket">
                     <Icon as={Ticket} size={15} className="text-primary" />
@@ -628,25 +703,26 @@ export const CustomerHomeScreen = () => {
               </Card>
             ) : null}
 
-            {/* 4. SALDO PENDIENTE & FACTURACIÓN (Inversión mensual Conexiones Innover) */}
-            <Card className="border-border/80 bg-card/90 shadow-xl shadow-black/15">
-              <CardHeader className="gap-1.5">
+            <Card className="border-border/60 bg-card py-0 shadow-md shadow-black/5">
+              <CardHeader className="gap-1.5 pt-5">
                 <View className="flex-row items-center justify-between">
                   <View className="flex-row items-center gap-2">
-                    <Icon as={CreditCard} size={18} className="text-primary" />
+                    <View className="size-10 items-center justify-center rounded-full bg-primary/10">
+                      <Icon as={CreditCard} size={16} className="text-primary" />
+                    </View>
                     <CardTitle className="text-base font-bold">
-                      Saldo y Facturación
+                      Saldo y facturación
                     </CardTitle>
                   </View>
                   <AccountStatusBadge status={quote.accountStatus} />
                 </View>
-                <CardDescription className="text-xs">
+                <CardDescription>
                   Inversión mensual de tu servicio de fibra óptica
                 </CardDescription>
               </CardHeader>
 
-              <CardContent className="gap-3">
-                {!quote.wisproLinked ? (
+              <CardContent className="gap-3 pb-5">
+                {!quote.serviceLinked ? (
                   <Alert icon={Info}>
                     <AlertTitle>Cuenta no vinculada</AlertTitle>
                     <AlertDescription>
@@ -666,9 +742,9 @@ export const CustomerHomeScreen = () => {
                   </Alert>
                 ) : null}
 
-                <View className="rounded-2xl border border-border/70 bg-muted/30 p-4">
-                  <Text className="text-xs font-semibold text-muted-foreground uppercase">
-                    Saldo pendiente total:
+                <View className="overflow-hidden rounded-3xl border border-border/50 bg-muted/30 p-4">
+                  <Text className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Saldo pendiente total
                   </Text>
                   <Text className="mt-1 text-3xl font-black tracking-tight text-foreground">
                     {debtUsdLabel}
@@ -679,7 +755,7 @@ export const CustomerHomeScreen = () => {
                     </Text>
                   ) : null}
                   {quote.bcvRateDisplay ? (
-                    <View className="mt-2 flex-row items-center gap-1 rounded-lg border border-border/50 bg-background/50 px-2.5 py-1">
+                    <View className="mt-2 flex-row items-center gap-1 rounded-xl border border-border/50 bg-card/80 px-2.5 py-1">
                       <Text className="text-[11px] text-muted-foreground">
                         Tasa oficial BCV:
                       </Text>
@@ -690,7 +766,6 @@ export const CustomerHomeScreen = () => {
                   ) : null}
                 </View>
 
-                {/* Alerta de oficina cerrada */}
                 {quote.officeClosed ? (
                   <Alert icon={Info}>
                     <AlertTitle>Oficina fuera de horario</AlertTitle>
@@ -704,96 +779,63 @@ export const CustomerHomeScreen = () => {
                   </Alert>
                 ) : null}
 
-                {/* Botones de acción rápida de facturación */}
-                <View className="gap-2 pt-1">
-                  <Button
-                    className="min-h-12 h-12 w-full flex-row items-center justify-center gap-2 rounded-xl bg-primary shadow-lg shadow-primary/30 active:opacity-90"
-                    onPress={() => navigation.navigate("Facturación")}
-                    accessibilityLabel="Pagar servicio o enviar comprobante">
-                    <Icon
-                      as={CreditCard}
-                      size={16}
-                      className="text-primary-foreground"
-                    />
-                    <Text className="text-xs font-bold text-primary-foreground uppercase tracking-wider">
-                      Pagar servicio
-                    </Text>
-                    <Icon
-                      as={ArrowRight}
-                      size={16}
-                      className="text-primary-foreground"
-                    />
-                  </Button>
-
-                  <Button
-                    variant="outline"
-                    className="min-h-11 h-11 w-full flex-row items-center justify-center gap-2 rounded-xl border-border/80 active:opacity-90"
-                    onPress={() =>
-                      navigation.navigate("Chat", { intent: "report-outage" })
-                    }
-                    accessibilityLabel="Reportar falla técnica">
-                    <Icon
-                      as={AlertTriangle}
-                      size={15}
-                      className="text-muted-foreground"
-                    />
-                    <Text className="text-xs font-semibold text-foreground">
-                      Reportar falla técnica
-                    </Text>
-                  </Button>
-
-                  <Button
-                    variant="outline"
-                    className="min-h-11 h-11 w-full flex-row items-center justify-center gap-2 rounded-xl border-primary/40 bg-primary/5 active:opacity-90"
-                    onPress={() => navigation.navigate("Chat")}
-                    accessibilityLabel="Asesoría disponible las 24 horas"
-                  >
-                    <Icon as={Headphones} size={15} className="text-primary" />
-                    <Text className="text-xs font-semibold text-primary">
-                      Asesoría disponible 24/7
-                    </Text>
-                  </Button>
-                  <Text className="text-center text-[10px] text-muted-foreground">
-                    Nova te atiende a cualquier hora. Un asesor humano revisa en
-                    horario de oficina.
+                <Button
+                  className="h-12 min-h-12 w-full flex-row items-center justify-center gap-2 rounded-2xl bg-primary shadow-md shadow-primary/25"
+                  onPress={() => navigation.navigate("Facturación")}
+                  accessibilityLabel="Pagar servicio o enviar comprobante">
+                  <Icon
+                    as={CreditCard}
+                    size={16}
+                    className="text-primary-foreground"
+                  />
+                  <Text className="text-xs font-bold uppercase tracking-wider text-primary-foreground">
+                    Pagar servicio
                   </Text>
-                </View>
+                  <Icon
+                    as={ArrowRight}
+                    size={16}
+                    className="text-primary-foreground"
+                  />
+                </Button>
               </CardContent>
             </Card>
 
-            <Card className="overflow-hidden border-border/80 bg-card/95 shadow-xl shadow-black/15">
+            <Card className="overflow-hidden border-border/60 bg-card py-0 shadow-md shadow-black/5">
               <View className="h-1 w-full bg-primary" />
-
-              <CardHeader className="gap-2">
+              <CardHeader className="gap-2 pt-5">
                 <View className="flex-row items-center justify-between">
-                  <View className="rounded-full border border-primary/40 bg-primary/10 px-3 py-1">
-                    <Text className="text-[10px] font-black tracking-wider text-primary uppercase">
-                      PLAN CONTRATADO
+                  <View className="rounded-full border border-primary/25 bg-primary/10 px-3 py-1">
+                    <Text className="text-[10px] font-black uppercase tracking-wider text-primary">
+                      Plan contratado
                     </Text>
                   </View>
                   {quote.contractStateLabel ? (
-                    <Text className="text-[10px] font-bold text-muted-foreground uppercase">
+                    <Text className="text-[10px] font-bold uppercase text-muted-foreground">
                       {quote.contractStateLabel}
                     </Text>
                   ) : null}
                 </View>
 
                 <CardTitle className="text-xl font-black tracking-tight text-foreground">
-                  {planName ?? "Sin plan asignado"}
+                  {quote.serviceLinked && planName
+                    ? planName
+                    : quote.serviceLinked
+                      ? "Plan contratado"
+                      : "Sin plan asignado"}
                 </CardTitle>
-                <CardDescription className="text-xs text-muted-foreground">
-                  {quote.wisproLinked
+                <CardDescription>
+                  {quote.serviceLinked
                     ? "Datos del plan asociados a tu cuenta en el servicio."
                     : "Cuando tu cuenta esté vinculada, verás aquí el plan activo."}
                 </CardDescription>
               </CardHeader>
 
-              <CardContent className="gap-4">
-                <View className="rounded-2xl border border-border/80 bg-muted/20 p-4 gap-2">
+              <CardContent className="gap-4 pb-5">
+                <View className="gap-2 rounded-3xl border border-border/60 bg-muted/20 p-4">
                   {zoneName ? (
                     <View className="flex-row items-start justify-between gap-3">
                       <Text className="shrink-0 text-[11px] font-semibold text-muted-foreground">
-                        Zona:
+                        Zona
                       </Text>
                       <Text className="flex-1 text-right text-[11px] font-bold text-foreground">
                         {zoneName}
@@ -803,24 +845,50 @@ export const CustomerHomeScreen = () => {
                   {quote.contractStateLabel ? (
                     <View className="flex-row items-start justify-between gap-3">
                       <Text className="shrink-0 text-[11px] font-semibold text-muted-foreground">
-                        Estado:
+                        Estado
                       </Text>
                       <Text className="flex-1 text-right text-[11px] font-bold text-foreground">
                         {quote.contractStateLabel}
                       </Text>
                     </View>
                   ) : null}
-                  {!zoneName && !quote.contractStateLabel ? (
-                    <Text className="text-xs text-muted-foreground">
-                      No hay más detalles de plan disponibles por ahora.
-                    </Text>
+                  {quote.fechaCorte ? (
+                    <View className="flex-row items-start justify-between gap-3">
+                      <Text className="shrink-0 text-[11px] font-semibold text-muted-foreground">
+                        Fecha de corte
+                      </Text>
+                      <Text className="flex-1 text-right text-[11px] font-bold text-foreground">
+                        {quote.fechaCorte}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {quote.suscripcion ? (
+                    <View className="flex-row items-start justify-between gap-3">
+                      <Text className="shrink-0 text-[11px] font-semibold text-muted-foreground">
+                        Suscripción
+                      </Text>
+                      <Text className="flex-1 text-right text-[11px] font-bold text-foreground">
+                        {quote.suscripcion}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {!zoneName &&
+                  !quote.contractStateLabel &&
+                  !quote.fechaCorte &&
+                  !quote.suscripcion ? (
+                    <View className="flex-row items-center gap-2">
+                      <Icon as={Wifi} size={14} className="text-muted-foreground" />
+                      <Text className="text-xs text-muted-foreground">
+                        No hay más detalles de plan disponibles por ahora.
+                      </Text>
+                    </View>
                   ) : null}
                 </View>
 
                 {planName ? (
                   <View className="gap-2">
-                    <Text className="text-xs font-extrabold tracking-wider text-muted-foreground uppercase">
-                      Incluido en tu servicio:
+                    <Text className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+                      Incluido en tu servicio
                     </Text>
                     {PLAN_BENEFITS.map((benefit) => (
                       <View key={benefit} className="flex-row items-start gap-2.5">
@@ -841,28 +909,20 @@ export const CustomerHomeScreen = () => {
 
                 <Button
                   variant="outline"
-                  className="min-h-11 h-11 w-full flex-row items-center justify-center gap-2 rounded-xl border-border/80 active:opacity-90"
+                  className="h-11 min-h-11 w-full flex-row items-center justify-center gap-2 rounded-2xl"
                   onPress={() => navigation.navigate("Contrato")}
                   accessibilityLabel="Ver contrato y especificaciones técnicas">
-                  <Icon
-                    as={FileText}
-                    size={15}
-                    className="text-muted-foreground"
-                  />
+                  <Icon as={FileText} size={15} className="text-muted-foreground" />
                   <Text className="text-xs font-semibold text-foreground">
                     Ver contrato y especificaciones
                   </Text>
-                  <Icon
-                    as={ArrowRight}
-                    size={14}
-                    className="text-muted-foreground"
-                  />
+                  <Icon as={ArrowRight} size={14} className="text-muted-foreground" />
                 </Button>
               </CardContent>
             </Card>
 
             <View className="gap-2.5">
-              <View className="flex-row items-center justify-between">
+              <View className="flex-row items-center justify-between px-1">
                 <Text className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
                   Preguntas frecuentes
                 </Text>
@@ -870,11 +930,8 @@ export const CustomerHomeScreen = () => {
                   onPress={() => navigation.navigate("Ayuda")}
                   accessibilityRole="button"
                   accessibilityLabel="Ver todas las preguntas frecuentes"
-                  className="min-h-11 flex-row items-center gap-1 px-1"
-                >
-                  <Text className="text-xs font-bold text-primary">
-                    Ver todas
-                  </Text>
+                  className="min-h-11 flex-row items-center gap-1 px-1">
+                  <Text className="text-xs font-bold text-primary">Ver todas</Text>
                   <Icon as={ChevronRight} size={14} className="text-primary" />
                 </Pressable>
               </View>
@@ -885,9 +942,8 @@ export const CustomerHomeScreen = () => {
                   onPress={() => navigation.navigate("Ayuda", { faqId: item.id })}
                   accessibilityRole="button"
                   accessibilityLabel={item.question}
-                  className="min-h-14 flex-row items-center gap-3 rounded-2xl border border-border/80 bg-card px-3.5 py-3 active:bg-muted/40"
-                >
-                  <View className="size-9 items-center justify-center rounded-full bg-primary/10">
+                  className="min-h-14 flex-row items-center gap-3 rounded-3xl border border-border/60 bg-card px-3.5 py-3 shadow-sm shadow-black/5 active:bg-muted/40">
+                  <View className="size-10 items-center justify-center rounded-full bg-primary/10">
                     <Icon as={HelpCircle} size={16} className="text-primary" />
                   </View>
                   <Text className="flex-1 text-sm font-semibold text-foreground">
@@ -900,10 +956,11 @@ export const CustomerHomeScreen = () => {
 
             <View className="items-center gap-1 py-4">
               <Text className="text-[11px] font-bold text-muted-foreground">
-                Conexiones Innover C.A. · Red de Fibra Óptica FTTH
+                {organizationLegalName} · Red de Fibra Óptica FTTH
               </Text>
               <Text className="text-[10px] text-muted-foreground/70">
-                Cobertura nacional. Estabilidad garantizada por fibra directa.
+                Cobertura de tu proveedor. Estabilidad garantizada por fibra
+                directa.
               </Text>
             </View>
           </View>

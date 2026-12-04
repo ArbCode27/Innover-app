@@ -20,9 +20,10 @@ export const AccountStatusBadge = ({ status }: AccountStatusBadgeProps) => {
   return (
     <Badge
       variant={variantForStatus(status)}
+      className="rounded-full px-2.5 py-1"
       accessibilityLabel={`Estado de cuenta: ${status}`}
     >
-      <Text>{status}</Text>
+      <Text className="text-[11px] font-bold">{status}</Text>
     </Badge>
   );
 };

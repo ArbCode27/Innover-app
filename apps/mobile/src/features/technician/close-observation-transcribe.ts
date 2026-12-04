@@ -1,4 +1,9 @@
-import { apiClient, ApiError, NetworkError } from "@/lib/api-client";
+import {
+  apiClient,
+  ApiError,
+  NetworkError,
+  TimeoutError,
+} from "@/lib/api-client";
 import {
   looksTechnicalErrorMessage,
   toUserFacingMessage,
@@ -49,6 +54,12 @@ const assertAudioWithinLimit = async (uri: string) => {
 const mapTranscribeError = (error: unknown): Error => {
   if (__DEV__) {
     console.warn("[transcribe] raw", error);
+  }
+
+  if (error instanceof TimeoutError) {
+    return new Error(
+      "El envío del audio tardó demasiado. Inténtalo de nuevo o escribe la observación.",
+    );
   }
 
   if (error instanceof NetworkError) {

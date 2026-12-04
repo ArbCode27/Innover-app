@@ -2,10 +2,33 @@ import type { MessageMediaType, MessageSenderType } from "@/types/domain";
 
 export type AppConversationStatus = "abierto" | "proceso" | "resuelto";
 
+/** Organización principal de una franquicia. */
+export type AppChannelParentOrganization = {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+};
+
 export type AppChannelOrganization = {
   id: string;
   name: string;
   slug: string;
+  legalName: string | null;
+  taxId: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  /** Logo subido en el CRM (`organizations.logo_url`). */
+  logoUrl: string | null;
+  /** IANA, por ejemplo America/Caracas. */
+  timezone: string;
+  /** Moneda de facturación, 3 letras. */
+  currency: string;
+  /**
+   * Organización principal. Nulo si esta sesión ya es la principal
+   * (`organizations.parent_organization_id`).
+   */
+  parent: AppChannelParentOrganization | null;
 };
 
 export type ClientAccountStatusApi =
@@ -14,6 +37,9 @@ export type ClientAccountStatusApi =
   | "Suspendido"
   | "Prospecto";
 
+/** Proveedor de facturación normalizado por Innover-Flow. No mostrar en UI. */
+export type BillingSystemApi = "wispro" | "sae" | null;
+
 export type AppChannelClient = {
   id: number;
   name: string;
@@ -21,8 +47,13 @@ export type AppChannelClient = {
   cedula?: string | null;
   appEnabled?: boolean;
   zone?: string | null;
+  /** Vínculo a Wispro o SAE. Usar este flag para “cuenta no vinculada”. */
+  serviceLinked?: boolean;
+  billingSystem?: BillingSystemApi;
   wisproLinked?: boolean;
   wisproId?: string | null;
+  saeLinked?: boolean;
+  saeAbonadoId?: string | null;
   account?: ClientAccountStatusApi | null;
   plan?: string | null;
   debt?: number | null;
@@ -34,6 +65,10 @@ export type AppChannelClient = {
   planName?: string | null;
   pppProfile?: string | null;
   calculatedAt?: string | null;
+  /** Corte de ciclo (SAE). Mostrar como “Fecha de corte” sin nombrar proveedor. */
+  fechaCorte?: string | null;
+  /** Monto de suscripción (SAE). Mostrar como “Suscripción”. */
+  suscripcion?: string | null;
 };
 
 export type AppChannelConversation = {
@@ -235,8 +270,12 @@ export type ApiAppClient = {
   cedula: string | null;
   app_enabled: boolean;
   zone: string | null;
+  service_linked?: boolean;
+  billing_system?: BillingSystemApi;
   wispro_linked: boolean;
   wispro_id: string | null;
+  sae_linked?: boolean;
+  sae_abonado_id?: string | null;
   account: ClientAccountStatusApi;
   plan: string | null;
   debt: number | null;
@@ -248,6 +287,8 @@ export type ApiAppClient = {
   plan_name: string | null;
   ppp_profile: string | null;
   calculated_at: string | null;
+  fecha_corte?: string | null;
+  suscripcion?: string | null;
 };
 
 export type ApiPendingInvoice = {
@@ -276,7 +317,12 @@ export type ApiBillingResponse = {
   plan_name: string | null;
   ppp_profile: string | null;
   zone: string | null;
+  service_linked?: boolean;
+  billing_system?: BillingSystemApi;
   wispro_linked: boolean;
+  sae_linked?: boolean;
+  fecha_corte?: string | null;
+  suscripcion?: string | null;
   billing_stale: boolean;
   office_closed: boolean;
   next_open_label: string | null;
@@ -300,7 +346,12 @@ export type ApiMeResponse = {
     contract_state_label: string | null;
     plan_name: string | null;
     zone: string | null;
+    service_linked?: boolean;
+    billing_system?: BillingSystemApi;
     wispro_linked: boolean;
+    sae_linked?: boolean;
+    fecha_corte?: string | null;
+    suscripcion?: string | null;
     office_closed: boolean;
     next_open_label: string | null;
     period_label: string | null;
@@ -322,7 +373,10 @@ export type ApiContract = {
 };
 
 export type ApiContractsResponse = {
+  service_linked?: boolean;
+  billing_system?: BillingSystemApi;
   wispro_linked: boolean;
+  sae_linked?: boolean;
   holder_name: string | null;
   cedula: string | null;
   cedula_display: string | null;
@@ -349,12 +403,26 @@ export type ApiPaymentsResponse = {
   payments: ApiPayment[];
 };
 
+/** Claves de cobro del CRM (manual + uso SAE). */
+export type ApiPaymentMethodKey =
+  | "pago_movil"
+  | "transferencia"
+  | "zelle"
+  | "binance"
+  | "paypal";
+
+/**
+ * Instrucción de pago del endpoint `/api/app/payment-instructions`.
+ * Manual: `id` = method_key. SAE: `id` = `sae:<id_cuba>` + `method_key` + `source: "sae"`.
+ */
 export type ApiPaymentInstructionMethod = {
-  id: "pago_movil" | "transferencia" | "deposito" | "deposito_usd";
+  id: string;
+  method_key?: ApiPaymentMethodKey | null;
   title: string;
   description: string | null;
   bank_name: string | null;
   currency: "VES" | "USD";
+  source?: "manual" | "sae" | null;
   fields: { label: string; value: string }[];
   updated_at: string | null;
 };

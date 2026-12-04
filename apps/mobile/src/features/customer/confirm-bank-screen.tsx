@@ -26,11 +26,11 @@ export const ConfirmBankScreen = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<BillingStackParamList>>();
   const route = useRoute<RouteProp<BillingStackParamList, "ConfirmarBanco">>();
-  const { methodId } = route.params;
+  const { optionId, methodKey } = route.params;
 
   const instructionsQuery = useQuery({
-    queryKey: ["payment-instructions", methodId],
-    queryFn: () => fetchPaymentInstructions(methodId),
+    queryKey: ["payment-instructions", optionId, methodKey],
+    queryFn: () => fetchPaymentInstructions(optionId, methodKey),
   });
 
   const instructions = instructionsQuery.data;
@@ -102,7 +102,7 @@ export const ConfirmBankScreen = () => {
         accessibilityLabel="Continuar al detalle de pago"
         disabled={!instructions}
         onPress={() => {
-          navigation.navigate("DatosPago", { methodId });
+          navigation.navigate("DatosPago", { optionId, methodKey });
         }}
       />
     </View>

@@ -6,13 +6,21 @@ import type {
   PaymentInstructions,
   PaymentMethodId,
   PaymentMethodOption,
+  PaymentMethodSource,
 } from "@/types/domain";
 
 const isPaymentMethodId = (value: string): value is PaymentMethodId =>
   value === "pago_movil" ||
   value === "transferencia" ||
-  value === "deposito" ||
-  value === "deposito_usd";
+  value === "zelle" ||
+  value === "binance" ||
+  value === "paypal";
+
+const isUsdMethod = (methodKey: PaymentMethodId, currency: string | null) =>
+  currency === "USD" ||
+  methodKey === "zelle" ||
+  methodKey === "binance" ||
+  methodKey === "paypal";
 
 export const hasPendingDebt = (quote: AccountQuote) =>
   quote.hasDebt ||
@@ -29,9 +37,13 @@ export const paymentStatusLabel = (quote: AccountQuote) => {
   return "Al día";
 };
 
-const amountLineFor = (quote: AccountQuote, methodId: PaymentMethodId) => {
+const amountLineFor = (
+  quote: AccountQuote,
+  methodKey: PaymentMethodId,
+  currency: string | null,
+) => {
   const usd = quote.debtUsdFormatted ?? "$0,00";
-  if (methodId === "deposito_usd") {
+  if (isUsdMethod(methodKey, currency)) {
     return usd;
   }
   if (quote.debtBsFormatted) {
@@ -40,8 +52,12 @@ const amountLineFor = (quote: AccountQuote, methodId: PaymentMethodId) => {
   return usd;
 };
 
-const confirmAmountFor = (quote: AccountQuote, methodId: PaymentMethodId) => {
-  if (methodId === "deposito_usd") {
+const confirmAmountFor = (
+  quote: AccountQuote,
+  methodKey: PaymentMethodId,
+  currency: string | null,
+) => {
+  if (isUsdMethod(methodKey, currency)) {
     return quote.debtUsdFormatted ?? "$0,00";
   }
   return quote.debtBsFormatted ?? quote.debtUsdFormatted ?? "$0,00";
@@ -59,14 +75,41 @@ const formatUpdatedAtLabel = (iso: string | null) => {
   })}`;
 };
 
+const resolveMethodKey = (
+  method: ApiPaymentInstructionMethod,
+): PaymentMethodId | null => {
+  const fromKey = method.method_key?.trim() ?? "";
+  if (fromKey && isPaymentMethodId(fromKey)) {
+    return fromKey;
+  }
+  const fromId = method.id?.trim() ?? "";
+  if (fromId && isPaymentMethodId(fromId)) {
+    return fromId;
+  }
+  return null;
+};
+
+const resolveSource = (
+  method: ApiPaymentInstructionMethod,
+): PaymentMethodSource => {
+  if (method.source === "sae") return "sae";
+  if (method.source === "manual") return "manual";
+  if ((method.id || "").startsWith("sae:")) return "sae";
+  return "manual";
+};
+
 const toMethodOption = (
   method: ApiPaymentInstructionMethod,
 ): PaymentMethodOption | null => {
-  if (!isPaymentMethodId(method.id)) return null;
+  const optionId = String(method.id || "").trim();
+  const methodKey = resolveMethodKey(method);
+  if (!optionId || !methodKey) return null;
   return {
-    id: method.id,
-    title: method.title,
-    description: method.description,
+    optionId,
+    methodKey,
+    title: String(method.title || "").trim() || methodKey,
+    description: method.description?.trim() || null,
+    source: resolveSource(method),
   };
 };
 
@@ -80,21 +123,33 @@ export const fetchPaymentMethodOptions = async (): Promise<
 };
 
 export const fetchPaymentInstructions = async (
-  methodId: PaymentMethodId,
+  optionId: string,
+  methodKey: PaymentMethodId,
 ): Promise<PaymentInstructions> => {
-  const [quote, payload] = await Promise.all([
-    fetchAccountQuote(),
-    apiClient.getPaymentInstructions({ method: methodId }),
-  ]);
-
-  const method = (payload.methods || []).find((item) => item.id === methodId);
-  if (!method || !isPaymentMethodId(method.id)) {
+  const trimmedOptionId = optionId.trim();
+  if (!trimmedOptionId || !isPaymentMethodId(methodKey)) {
     throw new Error(
       "Este método de pago no está disponible. Solicita los datos por el chat.",
     );
   }
 
-  const amountLine = amountLineFor(quote, methodId);
+  const [quote, payload] = await Promise.all([
+    fetchAccountQuote(),
+    apiClient.getPaymentInstructions({ method: methodKey }),
+  ]);
+
+  const method = (payload.methods || []).find(
+    (item) => String(item.id || "").trim() === trimmedOptionId,
+  );
+  const resolvedKey = method ? resolveMethodKey(method) : null;
+  if (!method || !resolvedKey || resolvedKey !== methodKey) {
+    throw new Error(
+      "Este método de pago no está disponible. Solicita los datos por el chat.",
+    );
+  }
+
+  const currency = method.currency?.trim() || null;
+  const amountLine = amountLineFor(quote, methodKey, currency);
   const serverFields = (method.fields || [])
     .map((field) => ({
       label: String(field.label || "").trim(),
@@ -110,10 +165,11 @@ export const fetchPaymentInstructions = async (
   ];
 
   return {
-    methodId,
-    methodTitle: method.title,
+    optionId: trimmedOptionId,
+    methodKey,
+    methodTitle: String(method.title || "").trim() || methodKey,
     bankName: method.bank_name?.trim() || "",
-    confirmAmountLabel: confirmAmountFor(quote, methodId),
+    confirmAmountLabel: confirmAmountFor(quote, methodKey, currency),
     amountLine,
     fields,
     updatedAtLabel: formatUpdatedAtLabel(method.updated_at),

@@ -36,6 +36,7 @@ export const TechnicianQueueScreen = () => {
   const tabBarContentPadding = useGlassTabBarContentPadding();
   const employeeId = profile?.technicianId ?? null;
   const [page, setPage] = React.useState(0);
+  const [isPullRefreshing, setIsPullRefreshing] = React.useState(false);
 
   useTechnicianCasosRealtime(employeeId);
 
@@ -44,6 +45,15 @@ export const TechnicianQueueScreen = () => {
     queryFn: () => fetchTechnicianQueue(profile),
     enabled: Boolean(employeeId),
   });
+
+  const handleRefresh = React.useCallback(async () => {
+    setIsPullRefreshing(true);
+    try {
+      await queueQuery.refetch();
+    } finally {
+      setIsPullRefreshing(false);
+    }
+  }, [queueQuery]);
 
   const pending = React.useMemo(() => {
     const rows = queueQuery.data ?? [];
@@ -69,6 +79,13 @@ export const TechnicianQueueScreen = () => {
     });
   };
 
+  const handleOpenDetail = React.useCallback(
+    (casoId: string) => {
+      navigation.navigate("Caso", { casoId });
+    },
+    [navigation],
+  );
+
   return (
     <View className="flex-1 bg-background">
       <ScreenState
@@ -87,10 +104,8 @@ export const TechnicianQueueScreen = () => {
           contentContainerStyle={tabBarContentPadding}
           refreshControl={
             <RefreshControl
-              refreshing={queueQuery.isRefetching && !queueQuery.isPending}
-              onRefresh={() => {
-                void queueQuery.refetch();
-              }}
+              refreshing={isPullRefreshing}
+              onRefresh={handleRefresh}
             />
           }>
           <View className="gap-1">
@@ -108,9 +123,7 @@ export const TechnicianQueueScreen = () => {
             <QueueTicketCard
               key={caso.id}
               caso={caso}
-              onOpenDetail={() =>
-                navigation.navigate("Caso", { casoId: caso.id })
-              }
+              onOpenDetail={handleOpenDetail}
             />
           ))}
 

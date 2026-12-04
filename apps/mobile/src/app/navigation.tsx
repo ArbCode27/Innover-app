@@ -9,6 +9,11 @@ import type {
 } from "@/app/navigation-types";
 import { UiKitPreviewScreen } from "@/app/ui-kit-preview";
 import { AppBootScreen } from "@/components/app-boot-screen";
+import {
+  OrganizationScreen,
+  OrganizationUnavailableScreen,
+} from "@/features/organization/organization-screen";
+import { CustomerFaqScreen } from "@/features/customer/faq-screen";
 import { AppHeader } from "@/components/app-header";
 import { GlassTabBar } from "@/components/glass-tab-bar";
 import { ChatBackHeader } from "@/features/chat/chat-back-header";
@@ -21,9 +26,9 @@ import { SupervisorTicketDetailScreen } from "@/features/supervisor/ticket-detai
 import { CustomerBillingNavigator } from "@/features/customer/billing-navigator";
 import { CustomerContractScreen } from "@/features/customer/contract-screen";
 import { CustomerDevicesScreen } from "@/features/customer/devices-screen";
-import { CustomerFaqScreen } from "@/features/customer/faq-screen";
 import { CustomerHomeScreen } from "@/features/customer/home-screen";
 import { CustomerMyTicketScreen } from "@/features/customer/my-ticket-screen";
+import { SupervisorIncidentsScreen } from "@/features/supervisor/supervisor-incidents-screen";
 import { SupervisorMetricsScreen } from "@/features/supervisor/metrics-screen";
 import { SupervisorResolvedScreen } from "@/features/supervisor/resolved-screen";
 import { SupervisorTeamScreen } from "@/features/supervisor/team-screen";
@@ -33,6 +38,7 @@ import { TechnicianResolvedScreen } from "@/features/technician/resolved-screen"
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import {
+  Activity,
   BarChart3,
   CheckCircle2,
   Home,
@@ -73,7 +79,7 @@ const chatTabOptions = (
   backRoute: string,
   options?: { field?: boolean; headerTitle?: string; headerSubtitle?: string },
 ) => ({
-  title: options?.field ? options.headerTitle ?? "Oficina" : "Chat",
+  title: options?.field ? (options.headerTitle ?? "Oficina") : "Chat",
   tabBarStyle: hiddenTabBarStyle,
   header: ({
     navigation,
@@ -105,15 +111,7 @@ const CustomerTabs = () => {
       tabBar={renderGlassTabBar}
       screenOptions={{
         ...glassTabScreenOptions,
-        header: ({ route }) => (
-          <AppHeader
-            subtitle={
-              route.name === "Inicio"
-                ? "COBERTURA NACIONAL"
-                : `${route.name.toUpperCase()} · COBERTURA NACIONAL`
-            }
-          />
-        ),
+        header: ({ route }) => <AppHeader />,
       }}>
       <CustomerTab.Screen
         name="Inicio"
@@ -177,6 +175,14 @@ const CustomerNavigator = () => {
           title: "Dispositivos",
         }}
       />
+      <CustomerStack.Screen
+        name="Empresa"
+        component={OrganizationScreen}
+        options={{
+          headerShown: true,
+          title: "La empresa",
+        }}
+      />
     </CustomerStack.Navigator>
   );
 };
@@ -191,8 +197,7 @@ const TechnicianTabs = () => {
         header: ({ route }) => (
           <AppHeader subtitle={`TÉCNICO · ${route.name.toUpperCase()}`} />
         ),
-      }}
-    >
+      }}>
       <TechnicianTab.Screen
         name="Cola"
         component={TechnicianQueueScreen}
@@ -242,6 +247,14 @@ const TechnicianNavigator = () => {
           title: "Detalle del caso",
         }}
       />
+      <TechnicianStack.Screen
+        name="Empresa"
+        component={OrganizationScreen}
+        options={{
+          headerShown: true,
+          title: "La empresa",
+        }}
+      />
     </TechnicianStack.Navigator>
   );
 };
@@ -289,6 +302,17 @@ const SupervisorTabs = () => {
           ),
         }}
       />
+      <SupervisorTab.Screen
+        name="Incidencias"
+        component={SupervisorIncidentsScreen}
+        options={{
+          title: "Incidencias",
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Icon as={Activity} size={size} color={color} />
+          ),
+        }}
+      />
     </SupervisorTab.Navigator>
   );
 };
@@ -309,15 +333,42 @@ const SupervisorNavigator = () => {
           title: "Detalle del ticket",
         }}
       />
+      <SupervisorStack.Screen
+        name="Incidencias"
+        component={SupervisorIncidentsScreen}
+        options={{
+          headerShown: false,
+        }}
+      />
+      <SupervisorStack.Screen
+        name="Empresa"
+        component={OrganizationScreen}
+        options={{
+          headerShown: true,
+          title: "La empresa",
+        }}
+      />
     </SupervisorStack.Navigator>
   );
 };
 
 export const RootNavigator = () => {
-  const { session, profile, isReady } = useAuthSession();
+  const { session, profile, isReady, organizationUnavailable, signOut } =
+    useAuthSession();
 
   if (!isReady) {
-    return <AppBootScreen />;
+    return <AppBootScreen organization={session?.organization ?? null} />;
+  }
+
+  if (session && organizationUnavailable) {
+    return (
+      <OrganizationUnavailableScreen
+        message={organizationUnavailable}
+        onSignOut={() => {
+          void signOut();
+        }}
+      />
+    );
   }
 
   return (

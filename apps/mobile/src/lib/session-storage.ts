@@ -1,3 +1,4 @@
+import { normalizeStoredOrganization } from "@/lib/map-api-organization";
 import type { AppChannelSession, AppRealtimeSession } from "@/types/app-channel";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
@@ -10,6 +11,7 @@ const BIOMETRIC_CEDULA_KEY = "innover.app.biometric.cedula";
 const BIOMETRICS_ENABLED_KEY = "innover.app.biometrics.enabled";
 const DEVICE_ID_KEY = "innover.app.device-id";
 const DEVICE_REGISTRY_KEY = "innover.app.devices.registry";
+const ORGANIZATION_PREVIEW_KEY = "innover.app.organization.preview";
 
 const memoryStore = new Map<string, string>();
 
@@ -74,6 +76,7 @@ const parseSession = (raw: string | null): AppChannelSession | null => {
     return {
       ...parsed,
       role,
+      organization: normalizeStoredOrganization(parsed.organization),
       client: parsed.client ?? null,
       technician: parsed.technician ?? null,
       conversation: parsed.conversation ?? null,
@@ -108,6 +111,36 @@ const persistRealtime = async (realtime: AppRealtimeSession | null) => {
   }
 };
 
+export const saveOrganizationPreview = async (
+  organization: AppChannelSession["organization"],
+) => {
+  const raw = JSON.stringify(organization);
+  await setSecureItem(ORGANIZATION_PREVIEW_KEY, raw);
+  if (Platform.OS === "web" && typeof localStorage !== "undefined") {
+    localStorage.setItem(ORGANIZATION_PREVIEW_KEY, raw);
+  }
+};
+
+export const loadOrganizationPreview =
+  async (): Promise<AppChannelSession["organization"] | null> => {
+    let raw = await getSecureItem(ORGANIZATION_PREVIEW_KEY);
+    if (!raw && Platform.OS === "web" && typeof localStorage !== "undefined") {
+      raw = localStorage.getItem(ORGANIZATION_PREVIEW_KEY);
+    }
+    if (!raw) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(raw) as AppChannelSession["organization"];
+      if (!parsed?.id || !parsed.name || !parsed.slug) {
+        return null;
+      }
+      return normalizeStoredOrganization(parsed);
+    } catch {
+      return null;
+    }
+  };
+
 export const saveSession = async (session: AppChannelSession) => {
   await setSecureItem(TOKEN_KEY, session.token);
   await setSecureItem(
@@ -122,6 +155,7 @@ export const saveSession = async (session: AppChannelSession) => {
     }),
   );
   await persistRealtime(session.realtime);
+  await saveOrganizationPreview(session.organization);
 };
 
 export const loadSession = async (): Promise<AppChannelSession | null> => {

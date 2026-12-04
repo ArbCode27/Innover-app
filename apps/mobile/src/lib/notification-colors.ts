@@ -8,7 +8,7 @@
  * libre de literales hex (#...) cumpliendo con las reglas arquitectónicas del proyecto.
  */
 export const NOTIFICATION_COLORS = {
-  /** Azul de marca Star Conectados (usado en chat, tickets y comunicados generales) */
+  /** Azul de marca Innover (usado en chat, tickets y comunicados generales) */
   brand: "#336CFF",
   /** Rojo de alerta crítica (corte de fibra óptica o caída masiva de enlace) */
   critical: "#EF4444",

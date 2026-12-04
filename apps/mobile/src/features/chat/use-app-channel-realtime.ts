@@ -5,9 +5,11 @@ import { useChatUnreadStore } from "@/features/chat/chat-unread-store";
 import { useAuthSession } from "@/features/auth/auth-session";
 import {
   invalidateCustomerTickets,
-  presentTicketCreatedNotice,
+  invalidateFieldTicketQueries,
+  presentTicketNotice,
   ticketNoticeFromRealtimeRow,
 } from "@/features/customer/ticket-notification";
+import { safeHaptics } from "@/lib/haptics";
 import {
   hydrateRealtime,
   msUntilRealtimeRefresh,
@@ -38,19 +40,6 @@ const logRealtime = (message: string, detail?: unknown) => {
     return;
   }
   console.warn(`[realtime] ${message}`);
-};
-
-const invalidateFieldTicketQueries = (
-  queryClient: ReturnType<typeof useQueryClient>,
-) => {
-  void queryClient.invalidateQueries({ queryKey: ["technician-queue"] });
-  void queryClient.invalidateQueries({ queryKey: ["technician-resolved"] });
-  void queryClient.invalidateQueries({ queryKey: ["technician-caso"] });
-  void queryClient.invalidateQueries({ queryKey: ["supervisor-team"] });
-  void queryClient.invalidateQueries({
-    queryKey: ["supervisor-technician-queue"],
-  });
-  void queryClient.invalidateQueries({ queryKey: ["supervisor-metrics"] });
 };
 
 export const useAppChannelRealtime = () => {
@@ -91,7 +80,7 @@ export const useAppChannelRealtime = () => {
         return;
       }
 
-      void catchUpChannel(queryClient);
+      void catchUpChannel(queryClient, current.role);
 
       const realtime = current.realtime;
       if (!realtime) {
@@ -263,11 +252,22 @@ export const useAppChannelRealtime = () => {
       onTicket: (row, event) => {
         if (isFieldRole) {
           invalidateFieldTicketQueries(queryClient);
+          if (
+            sessionRef.current?.role === "technician" &&
+            (event === "INSERT" || event === "UPDATE")
+          ) {
+            void safeHaptics.success();
+            const payload = ticketNoticeFromRealtimeRow(row, "technician");
+            void presentTicketNotice(payload, "technician");
+          }
           return;
         }
         void invalidateCustomerTickets(queryClient);
         if (event === "INSERT") {
-          void presentTicketCreatedNotice(ticketNoticeFromRealtimeRow(row));
+          void presentTicketNotice(
+            ticketNoticeFromRealtimeRow(row, "customer"),
+            "customer",
+          );
         }
       },
       onStatus: (status) => {
@@ -279,14 +279,16 @@ export const useAppChannelRealtime = () => {
           markLive(status);
           if (!didCatchUpOnSubscribe) {
             didCatchUpOnSubscribe = true;
-            void catchUpChannel(queryClient);
+            void catchUpChannel(queryClient, sessionRef.current?.role);
           }
           return;
         }
         logRealtime("status", status);
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           markOffline(status);
-          void catchUpChannel(queryClient);
+          if (reconnectAttemptRef.current === 0) {
+            void catchUpChannel(queryClient, sessionRef.current?.role);
+          }
           scheduleReconnect(status);
           return;
         }

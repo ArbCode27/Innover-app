@@ -19,6 +19,7 @@ import {
 } from "@/features/chat/channel-live-store";
 import { useChatFocusStore } from "@/features/chat/chat-focus-store";
 import { ChatComposer } from "@/features/chat/chat-composer";
+import { HumanModeNotice } from "@/features/chat/human-mode-notice";
 import { useChatUnreadStore } from "@/features/chat/chat-unread-store";
 import { useComposerStore } from "@/features/chat/composer-store";
 import { pickChatDocument } from "@/features/chat/document-picker";
@@ -43,7 +44,7 @@ import type { ChatSnapshot } from "@/types/app-channel";
 import type { AppMessage, MessageMediaType, OutboundClientDraft } from "@/types/domain";
 import { useIsFocused, useRoute } from "@react-navigation/native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Radio, UserRound } from "lucide-react-native";
+import { Radio } from "lucide-react-native";
 import * as React from "react";
 import {
   FlatList,
@@ -51,6 +52,8 @@ import {
   Platform,
   RefreshControl,
   View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -62,6 +65,76 @@ const sameSenderGroup = (left: AppMessage, right: AppMessage) =>
 
 const sameDay = (left: string, right: string) =>
   left.slice(0, 10) === right.slice(0, 10);
+
+type ChatListRow = {
+  id: string;
+  message: AppMessage;
+  showDay: boolean;
+  showAuthor: boolean;
+  isLastInGroup: boolean;
+};
+
+const buildChatRows = (messages: AppMessage[]): ChatListRow[] =>
+  messages.map((message, index) => {
+    const previous = index > 0 ? messages[index - 1] : undefined;
+    const next = messages[index + 1];
+    const showDay =
+      !previous || !sameDay(previous.createdAt, message.createdAt);
+    const showAuthor =
+      message.type === "out" &&
+      (!previous || !sameSenderGroup(previous, message) || showDay);
+    const isLastInGroup =
+      !next ||
+      !sameSenderGroup(message, next) ||
+      !sameDay(message.createdAt, next.createdAt);
+
+    return {
+      id: String(message.id),
+      message,
+      showDay,
+      showAuthor,
+      isLastInGroup,
+    };
+  });
+
+const chatRowPropsAreEqual = (
+  previous: { row: ChatListRow },
+  next: { row: ChatListRow },
+) =>
+  previous.row.id === next.row.id &&
+  previous.row.message === next.row.message &&
+  previous.row.showDay === next.row.showDay &&
+  previous.row.showAuthor === next.row.showAuthor &&
+  previous.row.isLastInGroup === next.row.isLastInGroup;
+
+const ChatMessageRow = React.memo(function ChatMessageRow({
+  row,
+}: {
+  row: ChatListRow;
+}) {
+  return (
+    <View className="gap-2">
+      {row.showDay ? (
+        <View className="items-center py-2">
+          <View className="rounded-full bg-card px-3 py-1">
+            <Text className="text-xs font-medium text-muted-foreground">
+              {formatDayLabel(row.message.createdAt)}
+            </Text>
+          </View>
+        </View>
+      ) : null}
+      <MessageBubble
+        message={row.message}
+        showAuthor={row.showAuthor}
+        isLastInGroup={row.isLastInGroup}
+      />
+    </View>
+  );
+}, chatRowPropsAreEqual);
+
+const renderChatRow = ({ item }: { item: ChatListRow }) => (
+  <ChatMessageRow row={item} />
+);
 
 const readChatIntent = (params: object | undefined) => {
   if (!params || !("intent" in params)) {
@@ -87,10 +160,11 @@ export const ChatScreen = () => {
   const markFailed = useComposerStore((state) => state.markFailed);
   const clearFailed = useComposerStore((state) => state.clearFailed);
   const recorder = useVoiceRecorder();
-  const listRef = React.useRef<FlatList<AppMessage>>(null);
+  const listRef = React.useRef<FlatList<ChatListRow>>(null);
+  const stickToBottomRef = React.useRef(true);
   const [pickerError, setPickerError] = React.useState<string | null>(null);
   const [pullRefreshing, setPullRefreshing] = React.useState(false);
-  const outageSentRef = React.useRef(false);
+  const outageDraftRef = React.useRef(false);
   const confirmDraftRef = React.useRef(false);
 
   const isFieldRole =
@@ -244,6 +318,7 @@ export const ChatScreen = () => {
     if (sendMutation.isPending) {
       return;
     }
+    stickToBottomRef.current = true;
     sendMutation.mutate(payload);
   };
 
@@ -353,27 +428,37 @@ export const ChatScreen = () => {
       setDraft("Ya tengo internet estable.");
       return;
     }
-    if (intent !== "report-outage" || outageSentRef.current) {
+    if (intent === "report-outage" && !outageDraftRef.current) {
+      outageDraftRef.current = true;
+      setDraft(
+        "Necesito asistencia: tengo una falla en el servicio de internet.",
+      );
+    }
+  }, [intent, isFieldRole, setDraft]);
+
+  const messages = snapshotQuery.data?.messages;
+  const rows = React.useMemo(
+    () => buildChatRows(messages ?? []),
+    [messages],
+  );
+  const humanMode = snapshotQuery.data?.conversation.humanMode ?? false;
+  const handleListScroll = React.useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } =
+        event.nativeEvent;
+      const distanceFromBottom =
+        contentSize.height - layoutMeasurement.height - contentOffset.y;
+      stickToBottomRef.current = distanceFromBottom < 96;
+    },
+    [],
+  );
+
+  const handleContentSizeChange = React.useCallback(() => {
+    if (!stickToBottomRef.current) {
       return;
     }
-    outageSentRef.current = true;
-    const sendOutage = async () => {
-      try {
-        const payload = await buildOutageLocationDraft();
-        sendMutation.mutate(payload);
-      } catch (error) {
-        setPickerError(
-          error instanceof Error
-            ? error.message
-            : "No se pudo compartir la ubicación.",
-        );
-      }
-    };
-    void sendOutage();
-  }, [intent, isFieldRole, sendMutation, setDraft]);
-
-  const list = snapshotQuery.data?.messages ?? [];
-  const humanMode = snapshotQuery.data?.conversation.humanMode ?? false;
+    listRef.current?.scrollToEnd({ animated: false });
+  }, []);
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const headerOffset = insets.top + 56;
@@ -413,31 +498,13 @@ export const ChatScreen = () => {
         </View>
       ) : null}
 
-      {humanMode && !isFieldRole ? (
-        <View className="px-4 pt-3">
-          <Alert icon={UserRound}>
-            <AlertTitle>Atendido por asesor</AlertTitle>
-            <AlertDescription>
-              Un asesor humano está en esta conversación.
-            </AlertDescription>
-          </Alert>
-        </View>
-      ) : null}
-
-      {isFieldRole && humanMode ? (
-        <View className="px-4 pt-3">
-          <Alert icon={UserRound}>
-            <AlertTitle>Oficina en línea</AlertTitle>
-            <AlertDescription>
-              Un asesor del CRM puede responderte en este hilo.
-            </AlertDescription>
-          </Alert>
-        </View>
+      {humanMode ? (
+        <HumanModeNotice isFieldRole={isFieldRole} />
       ) : null}
 
       <ScreenState
         isLoading={snapshotQuery.isPending}
-        isEmpty={!snapshotQuery.isPending && list.length === 0}
+        isEmpty={!snapshotQuery.isPending && rows.length === 0}
         emptyTitle={isFieldRole ? "Sin mensajes con oficina" : "Sin mensajes"}
         emptyDescription={
           isFieldRole
@@ -458,46 +525,20 @@ export const ChatScreen = () => {
       >
         <FlatList
           ref={listRef}
-          data={list}
-          keyExtractor={(item) => String(item.id)}
+          data={rows}
+          keyExtractor={(item) => item.id}
+          renderItem={renderChatRow}
           className="flex-1"
           contentContainerClassName="gap-1 px-3 py-3"
           keyboardShouldPersistTaps="handled"
-          onContentSizeChange={() => {
-            listRef.current?.scrollToEnd({ animated: true });
-          }}
-          renderItem={({ item, index }) => {
-            const previous = index > 0 ? list[index - 1] : undefined;
-            const next = list[index + 1];
-            const showDay =
-              !previous || !sameDay(previous.createdAt, item.createdAt);
-            const showAuthor =
-              item.type === "out" &&
-              (!previous || !sameSenderGroup(previous, item) || showDay);
-            const isLastInGroup =
-              !next ||
-              !sameSenderGroup(item, next) ||
-              !sameDay(item.createdAt, next.createdAt);
-
-            return (
-              <View className="gap-2">
-                {showDay ? (
-                  <View className="items-center py-2">
-                    <View className="rounded-full bg-card px-3 py-1 shadow-sm">
-                      <Text className="text-[11px] font-medium text-muted-foreground">
-                        {formatDayLabel(item.createdAt)}
-                      </Text>
-                    </View>
-                  </View>
-                ) : null}
-                <MessageBubble
-                  message={item}
-                  showAuthor={showAuthor}
-                  isLastInGroup={isLastInGroup}
-                />
-              </View>
-            );
-          }}
+          accessibilityLabel="Lista de mensajes"
+          initialNumToRender={12}
+          maxToRenderPerBatch={8}
+          windowSize={9}
+          removeClippedSubviews={Platform.OS === "android"}
+          onScroll={handleListScroll}
+          scrollEventThrottle={32}
+          onContentSizeChange={handleContentSizeChange}
           refreshControl={
             <RefreshControl
               refreshing={pullRefreshing}

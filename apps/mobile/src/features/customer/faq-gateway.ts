@@ -9,7 +9,7 @@ const FAQ_ITEMS: FaqItem[] = [
     id: "registrar-pago",
     question: "¿Cómo registro un pago?",
     answer:
-      "Entra a Facturación y pulsa Pagar servicio. Elige el método (Pago Móvil, transferencia o depósito), confirma los datos de Conexiones Innover, anota la referencia y adjunta la foto del comprobante. Queda recibido y en revisión.",
+      "Entra a Facturación y pulsa Pagar servicio. Elige el método que tu proveedor publicó (Pago Móvil, transferencia u otro), confirma los datos de cobro, anota la referencia y adjunta la foto del comprobante. Queda recibido y en revisión.",
   },
   {
     id: "revision-comprobante",

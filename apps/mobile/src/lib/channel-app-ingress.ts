@@ -62,7 +62,7 @@ const replyForInbound = (message: AppMessage) => {
     text.includes("ok") ||
     text.includes("perfecto")
   ) {
-    return "¡A tu orden! En Conexiones Innover estamos para mantenerte siempre conectado a máxima velocidad. ¿Puedo ayudarte en algo más?";
+    return "¡A tu orden! Estamos para mantenerte siempre conectado a máxima velocidad. ¿Puedo ayudarte en algo más?";
   }
   return "¡Recibido! He registrado tu consulta en el sistema. ¿Hay algo adicional en lo que te pueda colaborar con tu conexión de fibra óptica?";
 };

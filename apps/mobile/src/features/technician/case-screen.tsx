@@ -41,7 +41,6 @@ import {
   technicianCasoKey,
   technicianQueueKey,
   technicianResolvedKey,
-  useTechnicianCasosRealtime,
 } from "@/features/technician/use-casos-realtime";
 import { toUserFacingMessage } from "@/lib/user-facing-error";
 import { cn } from "@/lib/utils";
@@ -120,8 +119,6 @@ export const TechnicianCaseScreen = () => {
   const [needsObservation, setNeedsObservation] = React.useState(false);
   const [confirmOpen, setConfirmOpen] = React.useState(false);
   const [mapsError, setMapsError] = React.useState<string | null>(null);
-
-  useTechnicianCasosRealtime(employeeId);
 
   const observationForClose = () => observation.trim();
 

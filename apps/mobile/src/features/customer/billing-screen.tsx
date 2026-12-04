@@ -23,6 +23,8 @@ import {
   fetchCustomerPayments,
   paymentRecordStatusLabel,
 } from "@/features/customer/payments-gateway";
+import { organizationDisplayName } from "@/lib/map-api-organization";
+import { noticeFromUnknown } from "@/lib/user-notice";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -39,6 +41,7 @@ import { RefreshControl, ScrollView, View } from "react-native";
 
 export const CustomerBillingScreen = () => {
   const { session } = useAuthSession();
+  const organizationName = organizationDisplayName(session?.organization);
   const navigation =
     useNavigation<NativeStackNavigationProp<BillingStackParamList>>();
   const queryClient = useQueryClient();
@@ -56,6 +59,9 @@ export const CustomerBillingScreen = () => {
   });
 
   const quote = quoteQuery.data;
+  const hasQuote = Boolean(quote);
+  const showBlockingLoad = quoteQuery.isPending && !hasQuote;
+  const showBlockingError = quoteQuery.isError && !hasQuote;
   const pending = quote ? hasPendingDebt(quote) : false;
   const debtUsdLabel = quote?.debtUsdFormatted ?? "—";
 
@@ -82,25 +88,43 @@ export const CustomerBillingScreen = () => {
       contentContainerClassName="p-4 gap-5 pb-10"
       refreshControl={
         <RefreshControl
-          refreshing={
-            isPullRefreshing ||
-            (quoteQuery.isRefetching && !quoteQuery.isPending)
-          }
+          refreshing={isPullRefreshing}
           onRefresh={handleRefresh}
         />
       }>
       <ScreenState
-        isLoading={quoteQuery.isPending}
-        errorMessage={
-          quoteQuery.isError ? "No se pudo cargar la facturación." : null
+        isLoading={showBlockingLoad}
+        errorNotice={
+          showBlockingError
+            ? noticeFromUnknown(
+                quoteQuery.error,
+                "No se pudo cargar la facturación",
+              )
+            : null
         }
         onRetry={() => {
           void quoteQuery.refetch();
           void paymentsQuery.refetch();
         }}>
+        {quoteQuery.isError && hasQuote ? (
+          <Alert icon={Info} className="border-destructive/40 bg-destructive/5">
+            <AlertTitle className="text-xs font-bold">
+              {
+                noticeFromUnknown(
+                  quoteQuery.error,
+                  "No se pudo actualizar la facturación",
+                ).title
+              }
+            </AlertTitle>
+            <AlertDescription className="text-[11px] leading-relaxed text-muted-foreground">
+              Mostramos la última información disponible. Desliza para
+              actualizar.
+            </AlertDescription>
+          </Alert>
+        ) : null}
         {quote ? (
           <View className="gap-5">
-            {!quote.wisproLinked ? (
+            {!quote.serviceLinked ? (
               <Alert icon={Info}>
                 <AlertTitle>Cuenta no vinculada</AlertTitle>
                 <AlertDescription>
@@ -127,7 +151,7 @@ export const CustomerBillingScreen = () => {
                   Ponte al día y recupera tu servicio de fibra óptica.
                 </AlertDescription>
               </Alert>
-            ) : quote.wisproLinked ? (
+            ) : quote.serviceLinked ? (
               <Alert icon={CheckCircle2}>
                 <AlertTitle>Estás al día</AlertTitle>
                 <AlertDescription>
@@ -136,12 +160,14 @@ export const CustomerBillingScreen = () => {
               </Alert>
             ) : null}
 
-            <Card className="overflow-hidden border-border/80 bg-card/95 py-0 shadow-xl shadow-black/10">
+            <Card className="overflow-hidden border-border/60 bg-card py-0 shadow-md shadow-black/5">
               <View className="h-1 w-full bg-primary" />
               <CardHeader className="gap-2 pt-5">
                 <View className="flex-row items-center justify-between">
                   <View className="flex-row items-center gap-2">
-                    <Icon as={CreditCard} size={18} className="text-primary" />
+                    <View className="size-10 items-center justify-center rounded-full bg-primary/10">
+                      <Icon as={CreditCard} size={16} className="text-primary" />
+                    </View>
                     <CardTitle className="text-base font-bold">
                       Saldo del servicio
                     </CardTitle>
@@ -149,13 +175,13 @@ export const CustomerBillingScreen = () => {
                   <AccountStatusBadge status={quote.accountStatus} />
                 </View>
                 <CardDescription className="text-xs">
-                  Conexiones Innover · {quote.planName ?? "Servicio"}
+                  {organizationName} · {quote.planName ?? "Servicio"}
                   {quote.periodLabel ? ` · ${quote.periodLabel}` : ""}
                 </CardDescription>
               </CardHeader>
 
               <CardContent className="gap-3 pb-5">
-                <View className="rounded-2xl border border-border/70 bg-muted/30 p-4">
+                <View className="rounded-3xl border border-border/50 bg-muted/30 p-4">
                   <Text className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                     Total a pagar
                   </Text>
@@ -168,7 +194,7 @@ export const CustomerBillingScreen = () => {
                     </Text>
                   ) : null}
                   {quote.bcvRateDisplay ? (
-                    <View className="mt-2 flex-row items-center gap-1 rounded-lg border border-border/50 bg-background/50 px-2.5 py-1">
+                    <View className="mt-2 flex-row items-center gap-1 rounded-xl border border-border/50 bg-card/80 px-2.5 py-1">
                       <Text className="text-[11px] text-muted-foreground">
                         Tasa oficial BCV:
                       </Text>
@@ -185,9 +211,34 @@ export const CustomerBillingScreen = () => {
                   </Text>
                 ) : null}
 
+                {quote.fechaCorte || quote.suscripcion ? (
+                  <View className="gap-1.5 rounded-2xl border border-border/60 bg-muted/20 px-4 py-3">
+                    {quote.fechaCorte ? (
+                      <View className="flex-row items-center justify-between gap-3">
+                        <Text className="text-xs text-muted-foreground">
+                          Fecha de corte
+                        </Text>
+                        <Text className="text-xs font-bold text-foreground">
+                          {quote.fechaCorte}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {quote.suscripcion ? (
+                      <View className="flex-row items-center justify-between gap-3">
+                        <Text className="text-xs text-muted-foreground">
+                          Suscripción
+                        </Text>
+                        <Text className="text-xs font-bold text-foreground">
+                          {quote.suscripcion}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+
                 {pending ? (
                   <Button
-                    className="h-12 min-h-12 w-full flex-row items-center justify-center gap-2 rounded-xl bg-primary shadow-lg shadow-primary/30 active:opacity-90"
+                    className="h-12 min-h-12 w-full flex-row items-center justify-center gap-2 rounded-2xl bg-primary shadow-md shadow-primary/25 active:opacity-90"
                     onPress={handlePay}
                     accessibilityLabel="Pagar servicio">
                     <Icon
@@ -205,7 +256,7 @@ export const CustomerBillingScreen = () => {
                     />
                   </Button>
                 ) : (
-                  <View className="rounded-xl border border-border/70 bg-muted/20 px-4 py-3">
+                  <View className="rounded-2xl border border-border/60 bg-muted/20 px-4 py-3">
                     <Text className="text-sm font-semibold text-foreground">
                       Sin cuotas por pagar
                     </Text>
@@ -219,10 +270,12 @@ export const CustomerBillingScreen = () => {
             </Card>
 
             {quote.pendingInvoices.length > 0 ? (
-              <Card className="border-border/80 bg-card/95">
-                <CardHeader className="gap-1 pb-2">
+              <Card className="border-border/60 bg-card py-0 shadow-md shadow-black/5">
+                <CardHeader className="gap-1 pt-5 pb-2">
                   <View className="flex-row items-center gap-2">
-                    <Icon as={Receipt} size={16} className="text-primary" />
+                    <View className="size-10 items-center justify-center rounded-full bg-primary/10">
+                      <Icon as={Receipt} size={16} className="text-primary" />
+                    </View>
                     <CardTitle className="text-base font-bold">
                       Facturas pendientes
                     </CardTitle>
@@ -231,11 +284,11 @@ export const CustomerBillingScreen = () => {
                     Facturas abiertas del servicio
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="gap-2.5">
+                <CardContent className="gap-2.5 pb-5">
                   {quote.pendingInvoices.map((invoice) => (
                     <View
                       key={invoice.id}
-                      className="rounded-2xl border border-border/70 bg-muted/20 px-3.5 py-3 gap-1">
+                      className="gap-1 rounded-3xl border border-border/60 bg-muted/20 px-3.5 py-3">
                       <View className="flex-row items-center justify-between gap-2">
                         <Text className="text-sm font-bold text-foreground">
                           {invoice.invoiceNumber
@@ -262,8 +315,8 @@ export const CustomerBillingScreen = () => {
               </Card>
             ) : null}
 
-            <Card className="border-border/80 bg-card/95">
-              <CardHeader className="gap-1 pb-2">
+            <Card className="border-border/60 bg-card py-0 shadow-md shadow-black/5">
+              <CardHeader className="gap-1 pt-5 pb-2">
                 <CardTitle className="text-base font-bold">
                   Historial de pagos
                 </CardTitle>
@@ -271,7 +324,7 @@ export const CustomerBillingScreen = () => {
                   Reportes recibidos para tu cuenta
                 </CardDescription>
               </CardHeader>
-              <CardContent className="gap-2.5">
+              <CardContent className="gap-2.5 pb-5">
                 {paymentsQuery.isPending ? (
                   <Text className="text-xs text-muted-foreground">
                     Cargando pagos…
@@ -281,7 +334,7 @@ export const CustomerBillingScreen = () => {
                     No se pudo cargar el historial de pagos.
                   </Text>
                 ) : (paymentsQuery.data?.length ?? 0) === 0 ? (
-                  <View className="rounded-xl border border-border/70 bg-muted/20 px-4 py-3">
+                  <View className="rounded-2xl border border-border/60 bg-muted/20 px-4 py-3">
                     <Text className="text-sm font-semibold text-foreground">
                       Sin pagos registrados
                     </Text>
@@ -294,7 +347,7 @@ export const CustomerBillingScreen = () => {
                   paymentsQuery.data?.map((payment) => (
                     <View
                       key={payment.id}
-                      className="rounded-2xl border border-border/70 bg-muted/20 px-3.5 py-3 gap-1">
+                      className="gap-1 rounded-3xl border border-border/60 bg-muted/20 px-3.5 py-3">
                       <View className="flex-row items-center justify-between gap-2">
                         <Text className="text-sm font-bold text-foreground">
                           {payment.amountFormatted ?? "Monto por confirmar"}

@@ -14,7 +14,7 @@ let messages: AppMessage[] = [
     conversationId: APP_CONVERSATION_ID,
     type: "out",
     content:
-      "¡Hola! 👋 Soy Nova, tu asistente virtual de Conexiones Innover. Te doy la bienvenida a nuestro canal oficial por app. ¿En qué te puedo colaborar hoy?",
+      "¡Hola! 👋 Soy Nova, tu asistente virtual. Te doy la bienvenida al canal oficial por app de tu proveedor. ¿En qué te puedo colaborar hoy?",
     senderType: "bot",
     sentBy: "Nova",
     status: "sent",

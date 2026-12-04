@@ -7,7 +7,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ScreenState } from "@/components/screen-state";
+import { useAuthSession } from "@/features/auth/auth-session";
 import { fetchPaymentInstructions } from "@/features/customer/payment-instructions-gateway";
+import { organizationLegalDisplayName } from "@/lib/map-api-organization";
 import {
   useNavigation,
   useRoute,
@@ -53,13 +55,15 @@ const SummaryRow = ({
 
 export const PaymentReceivedScreen = () => {
   const insets = useSafeAreaInsets();
+  const { session } = useAuthSession();
+  const destinationName = organizationLegalDisplayName(session?.organization);
   const navigation = useNavigation<ReceivedNavigation>();
   const route = useRoute<RouteProp<BillingStackParamList, "PagoRecibido">>();
-  const { methodId } = route.params;
+  const { optionId, methodKey } = route.params;
 
   const instructionsQuery = useQuery({
-    queryKey: ["payment-instructions", methodId],
-    queryFn: () => fetchPaymentInstructions(methodId),
+    queryKey: ["payment-instructions", optionId, methodKey],
+    queryFn: () => fetchPaymentInstructions(optionId, methodKey),
   });
 
   const instructions = instructionsQuery.data;
@@ -109,7 +113,7 @@ export const PaymentReceivedScreen = () => {
               <CardContent className="px-4 pb-2 pt-1">
                 <SummaryRow label="Monto" value={instructions.amountLine} />
                 <SummaryRow label="Banco" value={instructions.bankName} />
-                <SummaryRow label="Destino" value="Conexiones Innover" />
+                <SummaryRow label="Destino" value={destinationName} />
                 <SummaryRow
                   label="Método de pago"
                   value={instructions.methodTitle}
@@ -138,7 +142,7 @@ export const PaymentReceivedScreen = () => {
         <Button
           variant="outline"
           onPress={() => {
-            navigation.navigate("AdjuntarComprobante", { methodId });
+            navigation.navigate("AdjuntarComprobante", { optionId, methodKey });
           }}
           accessibilityLabel="Ese no es el pago, adjuntar otro comprobante"
           className="h-12 min-h-12 w-full rounded-xl"

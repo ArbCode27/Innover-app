@@ -22,7 +22,15 @@ para saldo Wispro, contratos, `crm_payments` y FAQ. No se fingen 200 de
   `payments`.
 - **App:** `src/lib/api-client.ts` pega a esas rutas. Errores `{ error, code }`.
   `SESSION_EXPIRED` / 401 cierran sesión (salvo `WRONG_PASSWORD` e
-  `INVALID_SECRET` en login). Sin red: «Sin conexión».
+  `INVALID_SECRET` en login). Fallo de transporte: «Sin conexión» (`NETWORK`).
+  Abort por tiempo de espera del cliente (~12 s): «Tardó demasiado»
+  (`TIMEOUT`) — no implica que el dispositivo esté offline. No se reintenta
+  automáticamente un timeout (evita skeletons de ~30 s). Prefetch + caché
+  persistida (AsyncStorage) para `billing`/`contracts`/`tickets`/`payments`.
+- **Latencia (pendiente backend):** si `GET /api/app/tickets|contracts|billing`
+  sincroniza Wispro/SAE en cada request o arranca frío en Vercel y supera
+  ~12 s, la app aborta con `TIMEOUT`. Ideal: responder DTO/caché CRM en
+  p95 &lt; 2–3 s; refrescar proveedores externos solo con `?refresh=1`.
 - **Realtime:** cliente Supabase con `login.realtime` (`setAuth(access_token)`,
   `persistSession: false`). Canal `app:{conversationId}:{channelKey}`. Catch-up
   `GET /messages?after_id=` (o `/technician/messages`) al foreground y
@@ -56,14 +64,16 @@ para saldo Wispro, contratos, `crm_payments` y FAQ. No se fingen 200 de
 - **Contrato data:** `{ kind: "chat_message", conversationId, messageId,
   direction: "out" }`, `channelId: "star-chat"`.
 
-### 0c. Push de ticket de campo (`field_tickets` INSERT → Expo Push)
+### 0c. Push de ticket de campo (`field_tickets` INSERT / ASSIGN → Expo Push)
 
-- **Estado en Innover Flow:** el CRM envía Expo Push al INSERT de ticket
-  de campo. La app también avisa por Realtime si está abierta.
-- **App:** aviso local en INSERT Realtime + handler remoto
-  `kind=field_ticket`, canal `star-ticket`. Tap abre Mi ticket.
-- **Contrato data:** `{ kind: "field_ticket", ticketId, publicId, title?,
-  conversationId }`.
+- **Estado en Innover Flow:**
+  - Abonado: el CRM envía Expo Push al INSERT de ticket (`kind="field_ticket"`, canal `star-ticket`).
+  - Técnico: **esto no existe en el CRM; hay que crearlo**. Cuando se crea un ticket asignado a un técnico o se actualiza / reasigna (`updateFieldTicket`, `reassignFieldTicket`), falta despachar la notificación push a los dispositivos registrados en `app_devices` con `technician_id = employee_id` y `role = 'technician'`.
+- **App:** soporte completo para abonado, técnico y supervisor:
+  - Canal `star-ticket` ("Visitas técnicas") de alta importancia con sonido y vibración.
+  - Recepción en segundo plano y tap (cold start / resume): si el usuario es técnico, enruta directo a `TechnicianApp -> Caso` (`casoId`) e invalida la cola de tickets. Si es supervisor, a `SupervisorApp -> TicketDetalle`. Si es cliente, a `Mi ticket`.
+  - Recepción en primer plano y Supabase Realtime: `onTicket` detecta alta y asignación a favor del técnico, ejecuta feedback háptico (`safeHaptics.success()`), invalida caché y presenta notificación / alerta interactiva con acción «Ver caso».
+- **Contrato data:** `{ kind: "field_ticket", targetRole: "technician", ticketId, publicId, title, clientName, addressText, priority, action: "assigned" }`, `channelId: "star-ticket"`.
 
 ### 1. Login de abonado (cédula + clave)
 
@@ -117,21 +127,73 @@ para saldo Wispro, contratos, `crm_payments` y FAQ. No se fingen 200 de
 - **Estado en Innover-Flow:** implementado.
   - `GET /api/app/me` (+ `?refresh=1`) — perfil enriquecido + resumen billing.
   - `GET /api/app/billing` (+ `?refresh=1`) — deuda formateada VE, facturas
-    pendientes Wispro, `billing_stale`, horario de oficina.
-  - `GET /api/app/contracts` — contratos Wispro / empty si no hay `wispro_id`.
+    pendientes (Wispro), `fecha_corte` / `suscripcion` (SAE),
+    `service_linked`, `billing_system`, `billing_stale`, horario de oficina.
+  - `GET /api/app/contracts` — contratos/servicios normalizados (Wispro o SAE)
+    vía `service_linked` + `primary` / `contracts`. Empty solo si
+    `service_linked === false`.
   - `GET /api/app/payments` — historial `crm_payments` del `client_id` de sesión.
-  - `POST /api/app/session` — `client` enriquecido (account, plan, zone, debt…).
+  - `POST /api/app/session` — `client` enriquecido (account, plan, zone, debt,
+    `service_linked`, `billing_system`, `sae_*` / `wispro_*`, `fecha_corte`,
+    `suscripcion`…) y el perfil `organization` (`id`, `name`, `slug`,
+    `legal_name`, `tax_id`, `email`, `phone`, `address`, `logo_url`,
+    `timezone`, `currency`, `parent`). `parent` es `{ id, name, logo_url }`
+    de la organización principal cuando la sesión es una franquicia
+    (`organizations.parent_organization_id`); si la sesión ya es la
+    principal, `parent` es null. Hay que desplegar Innover-Flow para que
+    el header deje de mostrar el nombre de la franquicia. No hay
+    `POST /api/app/organization`: el objeto viene dentro de la sesión.
+  - La app **no** llama a Wispro ni a SAE: solo consume el DTO normalizado
+    de Innover-Flow. El banner “Cuenta no vinculada” usa `service_linked`
+    (fallback: `wispro_linked || sae_linked || wispro_id || sae_abonado_id`).
+  - `GET /api/app/organization` — el mismo perfil. Con Bearer refresca
+    la sesión. Sin Bearer, con `x-app-secret` (y `?slug=` si la app está
+    fijada a una organización), identifica al proveedor en la pantalla de
+    acceso. `401` de una sesión cierra esa sesión. `403` con
+    `code: ORGANIZATION_INACTIVE` indica que el proveedor no está
+    disponible. El CRM ya administra logo y datos en Ajustes de la
+    organización. Hay que desplegar Innover-Flow para que la sesión, el
+    acceso y el GET devuelvan el perfil.
 - **App:** `account-quote-gateway`, `payments-gateway`, Home / Facturación /
-  Contrato leen esos endpoints. Sin mocks de saldo/plan/factura.
+  Contrato leen esos endpoints. Sin mocks de saldo/plan/factura. La sesión
+  guarda el perfil. Al abrir la app y al entrar a Datos de la empresa se
+  vuelve a llamar `GET /api/app/organization`. El encabezado, la pantalla de
+  arranque y el perfil usan `logo_url`; si es null, muestran `name`.
+  `legal_name`, `tax_id`, `email`, `phone` y `address` solo se muestran si
+  tienen valor. La marca Innover sigue visible. Los datos son de solo lectura.
 - **Pendiente:** `POST /api/app/payments` para reportar pago con comprobante
   (hoy el intake es chat → Nova → `intakeCrmReceipt`; no hay `source: "app"`).
 
 ### 5b. Instrucciones de pago (banco destino, RIF, teléfono, métodos)
 
-- **Estado en CRM:** **esto no existe en el CRM; hay que crearlo**. No hay endpoint JWT ni tabla de datos bancarios de cobro (Pago Móvil, transferencia, depósito, depósito USD) para la app. Nova tampoco inyecta cuenta/teléfono/RIF desde `crm_settings`.
-- **App:** `payment-instructions-gateway.ts` usa montos reales de `/billing`.
-  No inventa banco/RIF/teléfono: indica solicitar datos por el chat.
-- **Propuesta mínima:** `GET /api/app/payment-instructions` con métodos y campos ya formateados (`bank_name`, `rif`, `phone`, `amount_line`, `updated_at_label`). La app no calcula Bs ni tasa BCV.
+- **Estado en Innover-Flow:** implementado.
+  `GET /api/app/payment-instructions` (+ `?method=<method_key>`).
+  Une dos catálogos de la organización de la sesión:
+  1. **Manual** — `organization_payment_methods` vía
+     `listEnabledPaymentMethodsForApp` → `toAppPaymentMethodDto`.
+     Solo si hay fila real, `is_enabled` y datos de destino.
+     DTO: `id` = `method_key` (`pago_movil` | `transferencia` | `zelle` |
+     `binance` | `paypal`), `title`, `description`, `bank_name`, `currency`,
+     `fields[{label,value}]`, `updated_at`.
+  2. **SAE** — `organization_sae_accounts` activas → `toSaeAppPaymentMethod`.
+     Importar no publica. Sale solo si `app_method` es `pago_movil` o
+     `transferencia` y está completo (pago móvil exige `phone` + `document` +
+     `holder_name`). DTO: `id` = `sae:<id_cuba>`, `method_key`, `source: "sae"`,
+     mismos campos de presentación. Si falta la tabla, responde `{ methods: [] }`.
+- **App:** `payment-instructions-gateway.ts` normaliza ambos shapes a
+  `optionId` + `methodKey` (antes filtraba por `id === method_key` y descartaba
+  SAE). La lista muestra todas las filas; el flujo de pago pasa `optionId` +
+  `methodKey`. Montos desde `/billing`; no inventa banco/RIF/teléfono ni
+  calcula Bs/tasa BCV. Empty state si `methods` viene vacío.
+- **Publicar en CRM:** Ajustes → Métodos de pago (activar + destino) y/o
+  Bancos de SAE (importar → asignar a la franquicia del cliente → elegir
+  `app_method` → completar pago móvil). Importar no publica.
+- **Bug corregido (Innover-Flow):** el CRM listaba/publicaba SAE solo con
+  `context.organizationId` (padre). Si el banco estaba en una franquicia,
+  desaparecía de la UI y `PATCH` no podía setear `app_method` → la app
+  recibía `methods: []`. Ahora lista/actualiza en todo el scope
+  (padre + franquicias). `payment-instructions` sigue filtrando por la org
+  del cliente; si falta la tabla manual, aún intenta SAE.
 
 ### 6. Bucket de adjuntos y políticas
 
@@ -218,6 +280,17 @@ para saldo Wispro, contratos, `crm_payments` y FAQ. No se fingen 200 de
   1. Tabla `app_devices` (`user_id`, `device_id`, `platform`, `last_seen`).
   2. Login: si `count >= 2` y `device_id` no está, responder `409 DEVICE_LIMIT` con la lista.
   3. Revocar: `DELETE /api/app/devices/:id` (el más antiguo u otro elegido).
+
+### 17. Centro de Incidencias de Red y Monitoreo PON (`/api/app/supervisor/incidents`)
+
+- **Estado en Innover-Flow:**
+  - `GET /api/app/supervisor/incidents?board=&port=&status=all|LOS|Potencia alterada|Power fail|Offline` con métricas de red, cortes masivos, resumen por puerto y abonados desconectados.
+  - `POST /api/app/supervisor/incidents` con acciones operativas:
+    - `{ action: "acknowledge", incidentId }`
+    - `{ action: "resolve", board, port }`
+    - `{ action: "simulate_push", board, port }`
+- **Realtime / Push:** Canal Supabase Realtime `crm-incidents-${organizationId}` con eventos `postgres_changes` sobre `pon_incident_alerts` y broadcasts `incident_push` / `incident_resolved`. Push notifications en canales Android `innover-critical` (#EF4444), `innover-warning` (#F59E0B) e `innover-success` (#10B981).
+- **App:** `src/features/supervisor/incidents-gateway.ts` consume el backend o provee mock con datos en memoria para perfiles `mock-*` y en desarrollo. Pantalla `SupervisorIncidentsScreen` con cabecera ejecutiva en vivo, KPI cards, chips horizontales con barra de salud, lista FlatList optimizada de abonados, banner de contingencia activa y banner in-app superior.
 
 ## Discrepancias ya aplicadas en tipos de la app
 

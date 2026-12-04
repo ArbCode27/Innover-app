@@ -81,7 +81,7 @@ const Chip = ({
     accessibilityState={{ selected }}
     accessibilityLabel={accessibilityLabel}
     className={cn(
-      "min-h-10 items-center justify-center rounded-full border px-3.5",
+      "min-h-11 items-center justify-center rounded-full border px-3.5",
       selected
         ? "border-primary bg-primary/10"
         : "border-border bg-card",

@@ -14,7 +14,11 @@ import {
   summarizeTeamMetrics,
 } from "@/features/supervisor/metrics-summary";
 import { fetchSupervisorMetrics } from "@/features/supervisor/supervisor-gateway";
-import { useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import * as React from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 
@@ -30,12 +34,46 @@ export const SupervisorMetricsScreen = () => {
   const { profile } = useAuthSession();
   const tabBarContentPadding = useGlassTabBarContentPadding();
   const [range, setRange] = React.useState<MetricsRange>("7d");
+  const [isPullRefreshing, setIsPullRefreshing] = React.useState(false);
+  const queryClient = useQueryClient();
 
   const metricsQuery = useQuery({
     queryKey: ["supervisor-metrics", profile?.userId, range],
     queryFn: () => fetchSupervisorMetrics(profile, range),
     enabled: profile?.role === "supervisor",
+    placeholderData: keepPreviousData,
+    staleTime: 1000 * 60 * 3,
   });
+
+  // Pre-cargar los otros rangos en segundo plano tras cargar el rango principal
+  React.useEffect(() => {
+    if (profile?.role !== "supervisor" || !metricsQuery.isSuccess) return;
+    const otherRanges: MetricsRange[] =
+      range === "7d"
+        ? ["today", "30d"]
+        : range === "today"
+          ? ["7d", "30d"]
+          : ["today", "7d"];
+    for (const r of otherRanges) {
+      void queryClient.prefetchQuery({
+        queryKey: ["supervisor-metrics", profile?.userId, r],
+        queryFn: () => fetchSupervisorMetrics(profile, r),
+        staleTime: 1000 * 60 * 5,
+      });
+    }
+  }, [profile, range, queryClient, metricsQuery.isSuccess]);
+
+  const handleRefresh = React.useCallback(async () => {
+    setIsPullRefreshing(true);
+    try {
+      await metricsQuery.refetch();
+    } finally {
+      setIsPullRefreshing(false);
+    }
+  }, [metricsQuery]);
+
+  const isSwitchingRange =
+    metricsQuery.isFetching && !metricsQuery.isPending && !metricsQuery.isRefetching;
 
   const ranked = React.useMemo(
     () => rankMetricRows(metricsQuery.data ?? []),
@@ -72,7 +110,7 @@ export const SupervisorMetricsScreen = () => {
               <Pressable
                 key={option.id}
                 onPress={() => setRange(option.id)}
-                className={`rounded-full border px-3 py-1.5 ${
+                className={`min-h-11 items-center justify-center rounded-full border px-3.5 ${
                   active
                     ? "border-primary bg-primary/10"
                     : "border-border bg-card"
@@ -110,12 +148,11 @@ export const SupervisorMetricsScreen = () => {
         <ScrollView
           contentContainerClassName="gap-4 p-4"
           contentContainerStyle={tabBarContentPadding}
+          className={isSwitchingRange ? "opacity-75" : "opacity-100"}
           refreshControl={
             <RefreshControl
-              refreshing={metricsQuery.isRefetching && !metricsQuery.isPending}
-              onRefresh={() => {
-                void metricsQuery.refetch();
-              }}
+              refreshing={isPullRefreshing}
+              onRefresh={handleRefresh}
             />
           }>
           <MetricsKpiStrip summary={summary} />

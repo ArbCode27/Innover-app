@@ -25,6 +25,7 @@ import {
   fetchCustomerTicket,
   fetchCustomerTickets,
 } from "@/features/customer/ticket-gateway";
+import { organizationDisplayName } from "@/lib/map-api-organization";
 import { noticeFromUnknown } from "@/lib/user-notice";
 import { displayTicketStatus } from "@/features/customer/ticket-status-badge";
 import type { AppCaso } from "@/types/domain";
@@ -46,7 +47,8 @@ import * as React from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 
 export const CustomerMyTicketScreen = () => {
-  const { profile } = useAuthSession();
+  const { profile, session } = useAuthSession();
+  const organizationName = organizationDisplayName(session?.organization);
   const queryClient = useQueryClient();
   const tabBarContentPadding = useGlassTabBarContentPadding();
   const navigation =
@@ -77,13 +79,21 @@ export const CustomerMyTicketScreen = () => {
   });
 
   const ticket = detailQuery.data ?? listedTicket;
+  const [isPullRefreshing, setIsPullRefreshing] = React.useState(false);
   const closedAtLabel = ticket ? formatTicketInstant(ticket.closedAt) : null;
   const detailFailed = detailQuery.isError && Boolean(listedTicket);
+  const hasTicketList = tickets.length > 0 || Boolean(ticket);
+  const showBlockingLoad = ticketQuery.isPending && !hasTicketList;
+  const showBlockingError = ticketQuery.isError && !hasTicketList;
 
-  const handleRefresh = () => {
-    void ticketQuery.refetch();
-    void detailQuery.refetch();
-  };
+  const handleRefresh = React.useCallback(async () => {
+    setIsPullRefreshing(true);
+    try {
+      await Promise.all([ticketQuery.refetch(), detailQuery.refetch()]);
+    } finally {
+      setIsPullRefreshing(false);
+    }
+  }, [detailQuery, ticketQuery]);
   const windowBreakdown = ticket
     ? formatTicketWindowBreakdown(ticket.windowStart, ticket.windowEnd)
     : null;
@@ -113,14 +123,14 @@ export const CustomerMyTicketScreen = () => {
       contentContainerStyle={tabBarContentPadding}
       refreshControl={
         <RefreshControl
-          refreshing={ticketQuery.isRefetching && !ticketQuery.isPending}
+          refreshing={isPullRefreshing}
           onRefresh={handleRefresh}
         />
       }
     >
-      {/* 1. Header Hero Oficial Conexiones Innover Soporte */}
+      {/* 1. Header de soporte del ticket */}
       <View className="overflow-hidden rounded-3xl border border-border/80 bg-card/95 shadow-xl shadow-black/10">
-        {/* Franja de Acento Tricolor Oficial (Carmesí Innover -> Azul Cobalto -> Cian FTTH) */}
+        {/* Franja de acento */}
         <View className="h-1.5 w-full flex-row">
           <View className="h-full flex-1 bg-destructive" />
           <View className="h-full flex-1 bg-primary" />
@@ -142,12 +152,12 @@ export const CustomerMyTicketScreen = () => {
               accessibilityRole="button"
               accessibilityLabel="Actualizar estado del ticket"
               hitSlop={8}
-              className="size-8 items-center justify-center rounded-full border border-border/80 bg-card active:bg-muted"
+              className="size-11 items-center justify-center rounded-full border border-border/80 bg-card active:bg-muted"
             >
               <Icon
                 as={RefreshCw}
                 size={13}
-                className={ticketQuery.isRefetching ? "text-primary" : "text-muted-foreground"}
+                className={isPullRefreshing ? "text-primary" : "text-muted-foreground"}
               />
             </Pressable>
           </View>
@@ -171,12 +181,14 @@ export const CustomerMyTicketScreen = () => {
       </View>
 
       <ScreenState
-        isLoading={ticketQuery.isPending}
-        isEmpty={!ticketQuery.isPending && !ticketQuery.isError && !ticket}
+        isLoading={showBlockingLoad}
+        isEmpty={
+          !showBlockingLoad && !showBlockingError && !ticket && !hasTicketList
+        }
         emptyTitle="Sin tickets"
         emptyDescription="Cuando un asesor o Nova abra una visita técnica, la verás aquí. Tú no creas tickets desde la app."
         errorNotice={
-          ticketQuery.isError
+          showBlockingError
             ? noticeFromUnknown(
                 ticketQuery.error,
                 "No se pudieron cargar tus visitas",
@@ -185,6 +197,22 @@ export const CustomerMyTicketScreen = () => {
         }
         onRetry={handleRefresh}
       >
+        {ticketQuery.isError && hasTicketList ? (
+          <Alert icon={ShieldCheck} className="border-destructive/40 bg-destructive/5">
+            <AlertTitle className="text-xs font-bold">
+              {
+                noticeFromUnknown(
+                  ticketQuery.error,
+                  "No se pudieron actualizar tus visitas",
+                ).title
+              }
+            </AlertTitle>
+            <AlertDescription className="text-[11px] leading-relaxed text-muted-foreground">
+              Mostramos la última información disponible. Toca actualizar para
+              intentarlo de nuevo.
+            </AlertDescription>
+          </Alert>
+        ) : null}
         {ticket ? (
           <View className="gap-5">
             {detailFailed ? (
@@ -390,7 +418,7 @@ export const CustomerMyTicketScreen = () => {
                       </Text>
                     ) : (
                       <Text className="text-[10px] text-muted-foreground">
-                        Especialista de Conexiones Innover. Te contacta antes de
+                        Especialista de {organizationName}. Te contacta antes de
                         llegar.
                       </Text>
                     )}
@@ -404,7 +432,7 @@ export const CustomerMyTicketScreen = () => {
                     Seguridad y Protocolo de Visita
                   </AlertTitle>
                   <AlertDescription className="text-[11px] leading-relaxed text-muted-foreground">
-                    Los técnicos de Conexiones Innover visten uniforme
+                    Los técnicos de {organizationName} visten uniforme
                     institucional. No solicitan pagos en efectivo bajo ningún
                     concepto.
                   </AlertDescription>

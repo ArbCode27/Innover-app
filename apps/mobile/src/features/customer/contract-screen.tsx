@@ -15,8 +15,14 @@ import { AccountStatusBadge } from "@/features/customer/account-status-badge";
 import {
   fetchAccountQuote,
   fetchContractSnapshot,
+  initialContractFromClientSession,
   initialQuoteFromClientSession,
 } from "@/features/customer/account-quote-gateway";
+import {
+  organizationDisplayName,
+  organizationLegalDisplayName,
+} from "@/lib/map-api-organization";
+import { noticeFromUnknown } from "@/lib/user-notice";
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react-native";
 import {
@@ -39,7 +45,7 @@ const ContractField = ({
   label: string;
   value: string;
 }) => (
-  <View className="flex-row items-start gap-3 rounded-2xl border border-border/70 bg-background/60 px-3.5 py-3">
+  <View className="flex-row items-start gap-3 rounded-3xl border border-border/60 bg-muted/20 px-3.5 py-3">
     <View className="size-10 items-center justify-center rounded-full bg-primary/10">
       <Icon as={FieldIcon} size={16} className="text-primary" />
     </View>
@@ -56,9 +62,14 @@ const ContractField = ({
 
 export const CustomerContractScreen = () => {
   const { session } = useAuthSession();
+  const organizationName = organizationDisplayName(session?.organization);
+  const organizationLegalName = organizationLegalDisplayName(
+    session?.organization,
+  );
   const contractQuery = useQuery({
     queryKey: ["contract-snapshot"],
     queryFn: fetchContractSnapshot,
+    initialData: () => initialContractFromClientSession(session?.client),
   });
   const quoteQuery = useQuery({
     queryKey: ["account-quote"],
@@ -67,6 +78,9 @@ export const CustomerContractScreen = () => {
   });
 
   const contract = contractQuery.data;
+  const hasContractContent = Boolean(contract);
+  const showBlockingLoad = contractQuery.isPending && !hasContractContent;
+  const showBlockingError = contractQuery.isError && !hasContractContent;
   const planName =
     contract?.planName?.trim() ||
     quoteQuery.data?.planName?.trim() ||
@@ -74,23 +88,19 @@ export const CustomerContractScreen = () => {
   const contractBadge =
     planName ||
     contract?.contractStateLabel ||
-    (contract?.wisproLinked === false ? "Sin vínculo" : null);
+    (contract?.serviceLinked === false ? "Sin vínculo" : null);
 
   return (
     <ScrollView
       className="flex-1 bg-background"
       contentContainerClassName="p-4 gap-4 pb-10"
     >
-      <View className="overflow-hidden rounded-3xl border border-border/80 bg-card/95 shadow-xl shadow-black/10">
-        <View className="h-1.5 w-full flex-row">
-          <View className="h-full flex-1 bg-destructive" />
-          <View className="h-full flex-1 bg-primary" />
-          <View className="h-full flex-1 bg-cyan-400" />
-        </View>
+      <View className="overflow-hidden rounded-3xl border border-border/60 bg-card shadow-md shadow-black/5">
+        <View className="h-1 w-full bg-primary" />
 
         <View className="gap-3.5 p-4">
           <View className="flex-row items-center justify-between gap-2">
-            <View className="flex-row items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5">
+            <View className="flex-row items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1.5">
               <Icon as={FileText} size={13} className="text-primary" />
               <Text className="text-[10px] font-extrabold uppercase tracking-wider text-primary">
                 Solo lectura
@@ -103,7 +113,7 @@ export const CustomerContractScreen = () => {
 
           <View className="gap-1">
             <Text className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">
-              Conexiones Innover
+              {organizationName}
             </Text>
             <Text className="text-2xl font-black tracking-tight text-foreground">
               Tu contrato
@@ -140,17 +150,38 @@ export const CustomerContractScreen = () => {
       </View>
 
       <ScreenState
-        isLoading={contractQuery.isPending}
-        errorMessage={
-          contractQuery.isError ? "No se pudo cargar el contrato." : null
+        isLoading={showBlockingLoad}
+        errorNotice={
+          showBlockingError
+            ? noticeFromUnknown(
+                contractQuery.error,
+                "No se pudo cargar el contrato",
+              )
+            : null
         }
         onRetry={() => {
           void contractQuery.refetch();
         }}
       >
+        {contractQuery.isError && hasContractContent ? (
+          <Alert icon={Info} className="mb-1">
+            <AlertTitle className="text-xs font-bold">
+              {
+                noticeFromUnknown(
+                  contractQuery.error,
+                  "No se pudo actualizar el contrato",
+                ).title
+              }
+            </AlertTitle>
+            <AlertDescription className="text-[11px] leading-relaxed text-muted-foreground">
+              Mostramos la última información disponible. Toca reintentar o
+              vuelve a entrar a esta sección.
+            </AlertDescription>
+          </Alert>
+        ) : null}
         {contract ? (
           <View className="gap-4">
-            {!contract.wisproLinked ? (
+            {!contract.serviceLinked ? (
               <Alert icon={Info}>
                 <AlertTitle>Cuenta no vinculada</AlertTitle>
                 <AlertDescription>
@@ -160,7 +191,7 @@ export const CustomerContractScreen = () => {
               </Alert>
             ) : null}
 
-            <Card className="border-border/80 bg-card/95">
+            <Card className="border-border/60 bg-card shadow-md shadow-black/5">
               <CardHeader className="gap-1 pb-2">
                 <CardTitle className="text-base font-black">Titular</CardTitle>
                 <CardDescription className="text-xs">
@@ -185,7 +216,7 @@ export const CustomerContractScreen = () => {
               </CardContent>
             </Card>
 
-            <Card className="border-border/80 bg-card/95">
+            <Card className="border-border/60 bg-card shadow-md shadow-black/5">
               <CardHeader className="gap-1 pb-2">
                 <CardTitle className="text-base font-black">Servicio</CardTitle>
                 <CardDescription className="text-xs">
@@ -196,13 +227,31 @@ export const CustomerContractScreen = () => {
                 <ContractField
                   icon={Wifi}
                   label="Plan"
-                  value={planName ?? "No disponible"}
+                  value={
+                    contract.serviceLinked
+                      ? planName ?? "Plan contratado"
+                      : "Sin plan asignado"
+                  }
                 />
                 <ContractField
                   icon={MapPin}
                   label="Zona"
                   value={contract.zone ?? "No disponible"}
                 />
+                {quoteQuery.data?.fechaCorte ? (
+                  <ContractField
+                    icon={FileText}
+                    label="Fecha de corte"
+                    value={quoteQuery.data.fechaCorte}
+                  />
+                ) : null}
+                {quoteQuery.data?.suscripcion ? (
+                  <ContractField
+                    icon={FileText}
+                    label="Suscripción"
+                    value={quoteQuery.data.suscripcion}
+                  />
+                ) : null}
                 {contract.pppoeUsername ? (
                   <ContractField
                     icon={Network}
@@ -224,8 +273,8 @@ export const CustomerContractScreen = () => {
               <AlertTitle>Consulta informativa</AlertTitle>
               <AlertDescription>
                 Si necesitas un cambio de plan, titular o dirección, escríbenos
-                por el chat de la app o acércate a una oficina de Conexiones
-                Innover.
+                por el chat de la app o acércate a una oficina de{" "}
+                {organizationLegalName}.
               </AlertDescription>
             </Alert>
           </View>

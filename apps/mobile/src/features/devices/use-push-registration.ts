@@ -1,4 +1,6 @@
-import { openAlertsOrQueue } from "@/app/navigation-ref";
+import {
+  openSupervisorIncidents,
+} from "@/app/navigation-ref";
 import { useAuthSession } from "@/features/auth/auth-session";
 import {
   ensureChatPushChannel,
@@ -15,6 +17,8 @@ import {
 } from "@/features/customer/ticket-notification";
 import { registerPushIfPossible } from "@/features/devices/devices-gateway";
 import { canUseNativeNotifications } from "@/features/devices/push-token";
+import { useIncidentAlertBannerStore } from "@/features/supervisor/incident-alert-banner-store";
+import { safeHaptics } from "@/lib/haptics";
 import { registerAllNotificationChannels } from "@/lib/notification-channels";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import * as React from "react";
@@ -35,30 +39,94 @@ const isNetworkAlertPush = (data: unknown) => {
     row.kind === "network_alert" ||
     row.kind === "outage" ||
     row.kind === "service_notice" ||
+    row.kind === "pon_incident" ||
+    row.type === "incident_push" ||
+    row.type === "pon_incident" ||
+    row.incidentId != null ||
+    row.board != null ||
+    row.card != null ||
     row.severity === "critical"
   );
+};
+
+const extractBoardAndPort = (
+  data: unknown,
+): { board?: number; port?: number } => {
+  const row = asRecord(data);
+  const rawBoard = row.board ?? row.card;
+  const rawPort = row.port ?? row.pons;
+  const parsedBoard =
+    typeof rawBoard === "number"
+      ? rawBoard
+      : typeof rawBoard === "string"
+        ? parseInt(rawBoard, 10)
+        : undefined;
+  const parsedPort =
+    typeof rawPort === "number"
+      ? rawPort
+      : typeof rawPort === "string"
+        ? parseInt(rawPort, 10)
+        : undefined;
+  return {
+    board: Number.isFinite(parsedBoard) ? parsedBoard : undefined,
+    port: Number.isFinite(parsedPort) ? parsedPort : undefined,
+  };
 };
 
 const routeNotificationData = (
   queryClient: QueryClient,
   data: unknown,
   mode: "received" | "response",
+  role?: string | null,
 ) => {
   if (isNetworkAlertPush(data)) {
     void queryClient.invalidateQueries({ queryKey: ["supervisor-tickets"] });
     void queryClient.invalidateQueries({ queryKey: ["technician-tickets"] });
     void queryClient.invalidateQueries({ queryKey: ["customer-tickets"] });
+    void queryClient.invalidateQueries({ queryKey: ["supervisor-incidents"] });
+
+    const { board, port } = extractBoardAndPort(data);
+
     if (mode === "response") {
-      openAlertsOrQueue();
+      openSupervisorIncidents({ board, port });
+      return;
     }
+
+    // Alerta recibida en primer plano
+    void safeHaptics.error();
+    const row = asRecord(data);
+    const title =
+      typeof row.title === "string"
+        ? row.title
+        : board != null && port != null
+          ? `Alerta PON: Tarjeta ${board} • Puerto ${port}`
+          : "Alerta de Incidencia FTTH";
+    const body =
+      typeof row.body === "string"
+        ? row.body
+        : typeof row.message === "string"
+          ? row.message
+          : "Corte masivo o degradación crítica detectada en la infraestructura.";
+    const severity =
+      row.severity === "warning" || row.severity === "normal"
+        ? row.severity
+        : "critical";
+
+    useIncidentAlertBannerStore.getState().showBanner({
+      title,
+      body,
+      board,
+      port,
+      severity,
+    });
     return;
   }
   if (isFieldTicketPush(data)) {
     if (mode === "response") {
-      void handleTicketPushResponse(queryClient, data);
+      void handleTicketPushResponse(queryClient, data, role);
       return;
     }
-    void handleTicketPushReceived(queryClient);
+    void handleTicketPushReceived(queryClient, data, role);
     return;
   }
   if (mode === "response") {
@@ -71,6 +139,11 @@ const routeNotificationData = (
 export const usePushRegistration = () => {
   const { session } = useAuthSession();
   const queryClient = useQueryClient();
+
+  const sessionRef = React.useRef(session);
+  React.useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
 
   const sessionToken = session?.token ?? null;
 
@@ -140,6 +213,7 @@ export const usePushRegistration = () => {
               queryClient,
               response.notification.request.content.data,
               "response",
+              sessionRef.current?.role,
             );
           },
         );
@@ -150,6 +224,7 @@ export const usePushRegistration = () => {
               queryClient,
               notification.request.content.data,
               "received",
+              sessionRef.current?.role,
             );
           },
         );
@@ -172,6 +247,7 @@ export const usePushRegistration = () => {
                 queryClient,
                 cold.notification.request.content.data,
                 "response",
+                sessionRef.current?.role,
               );
             }, 400);
           } else {

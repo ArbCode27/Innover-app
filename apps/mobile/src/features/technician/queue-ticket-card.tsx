@@ -1,5 +1,4 @@
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import {
@@ -23,19 +22,20 @@ import {
   Ticket,
 } from "lucide-react-native";
 import { Pressable, View } from "react-native";
+import * as React from "react";
 
 type QueueTicketCardProps = {
   caso: AppCaso;
-  onOpenDetail: () => void;
+  onOpenDetail: (casoId: string) => void;
   /** Cola pendiente (default) o listado de resueltos. */
   variant?: "pending" | "resolved";
 };
 
-export const QueueTicketCard = ({
+export const QueueTicketCard = React.memo(function QueueTicketCard({
   caso,
   onOpenDetail,
   variant = "pending",
-}: QueueTicketCardProps) => {
+}: QueueTicketCardProps) {
   const chrome = ticketPriorityChrome(caso.priority);
   const windowLabel = formatTicketWindow(caso.windowStart, caso.windowEnd);
   const closedAtLabel = formatTicketInstant(caso.closedAt);
@@ -47,6 +47,9 @@ export const QueueTicketCard = ({
   const priorityLabel = ticketPriorityLabel(caso.priority, caso.priorityLabel);
   const observation = caso.resolutionObservation?.trim() || null;
   const isResolved = variant === "resolved";
+  const handleOpenDetail = () => {
+    onOpenDetail(caso.id);
+  };
   const accessibilitySummary = [
     `Ticket de ${clientName}`,
     `prioridad ${priorityLabel}`,
@@ -59,7 +62,7 @@ export const QueueTicketCard = ({
 
   return (
     <Pressable
-      onPress={onOpenDetail}
+      onPress={handleOpenDetail}
       accessibilityRole="button"
       accessibilityLabel={accessibilitySummary}
       className="min-h-11 active:opacity-95"
@@ -164,13 +167,20 @@ export const QueueTicketCard = ({
               ) : null}
             </View>
 
-            <Button
-              onPress={onOpenDetail}
-              accessibilityLabel={`Ver detalle del ticket de ${clientName}`}
-              className="w-full"
-              variant={isResolved ? "outline" : "default"}
+            <View
+              className={cn(
+                "min-h-11 w-full flex-row items-center justify-center gap-2 rounded-md",
+                isResolved ? "border border-border bg-background" : "bg-primary",
+              )}
             >
-              <Text>Ver detalle</Text>
+              <Text
+                className={cn(
+                  "text-sm font-medium",
+                  isResolved ? "text-foreground" : "text-primary-foreground",
+                )}
+              >
+                Ver detalle
+              </Text>
               <Icon
                 as={ChevronRight}
                 size={18}
@@ -178,10 +188,10 @@ export const QueueTicketCard = ({
                   isResolved ? "text-foreground" : "text-primary-foreground"
                 }
               />
-            </Button>
+            </View>
           </View>
         </View>
       </View>
     </Pressable>
   );
-};
+});

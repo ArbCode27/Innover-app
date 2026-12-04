@@ -8,7 +8,9 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ScreenState } from "@/components/screen-state";
+import { useAuthSession } from "@/features/auth/auth-session";
 import { fetchFaqItems } from "@/features/customer/faq-gateway";
+import { organizationDisplayName } from "@/lib/map-api-organization";
 import type { FaqItem } from "@/types/domain";
 import { useRoute, type RouteProp } from "@react-navigation/native";
 import { useQuery } from "@tanstack/react-query";
@@ -58,6 +60,8 @@ const FaqAccordionItem = ({
 };
 
 export const CustomerFaqScreen = () => {
+  const { session } = useAuthSession();
+  const organizationName = organizationDisplayName(session?.organization);
   const route = useRoute<RouteProp<CustomerStackParamList, "Ayuda">>();
   const requestedId = route.params?.faqId ?? null;
 
@@ -85,7 +89,7 @@ export const CustomerFaqScreen = () => {
             Preguntas frecuentes
           </CardTitle>
           <CardDescription className="text-xs">
-            Respuestas de Conexiones Innover sobre pagos, tickets y tu servicio
+            Respuestas de {organizationName} sobre pagos, tickets y tu servicio
             de fibra.
           </CardDescription>
         </CardHeader>

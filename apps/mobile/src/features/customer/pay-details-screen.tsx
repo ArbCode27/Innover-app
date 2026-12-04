@@ -27,12 +27,12 @@ export const PayDetailsScreen = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<BillingStackParamList>>();
   const route = useRoute<RouteProp<BillingStackParamList, "DatosPago">>();
-  const { methodId } = route.params;
+  const { optionId, methodKey } = route.params;
   const [copiedAll, setCopiedAll] = React.useState(false);
 
   const instructionsQuery = useQuery({
-    queryKey: ["payment-instructions", methodId],
-    queryFn: () => fetchPaymentInstructions(methodId),
+    queryKey: ["payment-instructions", optionId, methodKey],
+    queryFn: () => fetchPaymentInstructions(optionId, methodKey),
   });
 
   const instructions = instructionsQuery.data;
@@ -121,7 +121,7 @@ export const PayDetailsScreen = () => {
         accessibilityLabel="Ya realicé el pago, adjuntar comprobante"
         disabled={!instructions}
         onPress={() => {
-          navigation.navigate("AdjuntarComprobante", { methodId });
+          navigation.navigate("AdjuntarComprobante", { optionId, methodKey });
         }}
       />
     </View>

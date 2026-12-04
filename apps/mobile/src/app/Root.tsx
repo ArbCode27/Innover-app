@@ -1,6 +1,11 @@
 import { AppProviders } from "@/app/providers";
 import { RootNavigator } from "@/app/navigation";
 import { navigationRef } from "@/app/navigation-ref";
+import { IncidentInAppBanner } from "@/features/supervisor/incident-in-app-banner";
+import {
+  loadColorSchemePreference,
+  type AppColorScheme,
+} from "@/lib/color-scheme-preference";
 import { NAV_THEME } from "@/lib/theme";
 import { NavigationContainer } from "@react-navigation/native";
 import { PortalHost } from "@rn-primitives/portal";
@@ -13,18 +18,33 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 export const Root = () => {
   const { colorScheme, setColorScheme } = useColorScheme();
+  const [schemeReady, setSchemeReady] = React.useState(false);
 
   React.useEffect(() => {
-    if (!colorScheme) {
-      setColorScheme("dark");
+    let active = true;
+    const hydrateScheme = async () => {
+      const stored = await loadColorSchemePreference();
+      if (!active) {
+        return;
+      }
+      const next: AppColorScheme = stored ?? "light";
+      setColorScheme(next);
+      setSchemeReady(true);
+    };
+    void hydrateScheme();
+    return () => {
+      active = false;
+    };
+  }, [setColorScheme]);
+
+  React.useEffect(() => {
+    if (!schemeReady) {
+      return;
     }
-  }, [colorScheme, setColorScheme]);
-
-  React.useEffect(() => {
     void SplashScreen.hideAsync();
-  }, []);
+  }, [schemeReady]);
 
-  const scheme = colorScheme === "light" ? "light" : "dark";
+  const scheme: AppColorScheme = colorScheme === "dark" ? "dark" : "light";
 
   return (
     <GestureHandlerRootView className="flex-1">
@@ -34,6 +54,7 @@ export const Root = () => {
             <NavigationContainer ref={navigationRef} theme={NAV_THEME[scheme]}>
               <RootNavigator />
             </NavigationContainer>
+            <IncidentInAppBanner />
             {/* Host a pantalla completa: si no, el drawer queda flotando con hueco abajo. */}
             <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
               <PortalHost />

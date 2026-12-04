@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 
 type ScreenStateProps = {
+  /** Solo true cuando no hay datos que mostrar (cold load). Con caché, no bloquear. */
   isLoading?: boolean;
   isEmpty?: boolean;
   emptyTitle?: string;
@@ -34,7 +35,11 @@ export const ScreenState = ({
 
   if (isLoading) {
     return (
-      <View className="gap-3 p-4" accessibilityLabel="Cargando">
+      <View
+        className="gap-3 p-4"
+        accessibilityLabel="Cargando"
+        accessibilityLiveRegion="polite"
+      >
         <Skeleton className="h-6 w-40" />
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-24 w-full" />
@@ -42,9 +47,14 @@ export const ScreenState = ({
     );
   }
 
+  // Error a pantalla completa solo si no hay children con datos previos.
   if (resolvedError) {
     return (
-      <View className="flex-1 items-center justify-center gap-3 p-6">
+      <View
+        className="flex-1 items-center justify-center gap-3 p-6"
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+      >
         <Text variant="h4" className="text-center">
           {resolvedError.title}
         </Text>

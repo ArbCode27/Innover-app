@@ -268,7 +268,7 @@ export const describePushRegisterResult = (
     case "permission_denied":
       return {
         title: "Permiso de avisos denegado",
-        body: "Activa notificaciones para Star Conectados en Ajustes del teléfono y vuelve a entrar.",
+        body: "Activa notificaciones para Innover en Ajustes del teléfono y vuelve a entrar.",
       };
     case "project_id_missing":
       return {

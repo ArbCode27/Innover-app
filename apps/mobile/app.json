@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "Star Conectados",
+    "name": "Innover",
     "slug": "innover-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
     "splash": {
-      "image": "./assets/splash.png",
+      "image": "./assets/innover-mark.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
+      "backgroundColor": "#030816"
     },
     "notification": {
       "icon": "./assets/notification-icon.png",
@@ -19,10 +19,10 @@
       "supportsTablet": true,
       "bundleIdentifier": "ve.innover.mobile",
       "infoPlist": {
-        "NSCameraUsageDescription": "Star Conectados usa la cámara para tomar el comprobante de pago.",
-        "NSPhotoLibraryUsageDescription": "Star Conectados usa tus fotos para enviar el comprobante de pago.",
-        "NSMicrophoneUsageDescription": "Star Conectados usa el micrófono para notas de voz en el chat.",
-        "NSLocationWhenInUseUsageDescription": "Star Conectados usa tu ubicación para reportar una falla."
+        "NSCameraUsageDescription": "Innover usa la cámara para tomar el comprobante de pago.",
+        "NSPhotoLibraryUsageDescription": "Innover usa tus fotos para enviar el comprobante de pago.",
+        "NSMicrophoneUsageDescription": "Innover usa el micrófono para notas de voz en el chat.",
+        "NSLocationWhenInUseUsageDescription": "Innover usa tu ubicación para reportar una falla."
       }
     },
     "android": {
@@ -30,7 +30,7 @@
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#FFFFFF"
+        "backgroundColor": "#000000"
       },
       "permissions": [
         "android.permission.CAMERA",
@@ -50,26 +50,26 @@
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Star Conectados usa la huella dactilar o Face ID para acceder de forma rápida a tu cuenta."
+          "faceIDPermission": "Innover usa la huella dactilar o Face ID para acceder de forma rápida a tu cuenta."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Star Conectados usa tus fotos para enviarlas en el chat.",
-          "cameraPermission": "Star Conectados usa la cámara para enviar fotos en el chat."
+          "photosPermission": "Innover usa tus fotos para enviarlas en el chat.",
+          "cameraPermission": "Innover usa la cámara para enviar fotos en el chat."
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Star Conectados usa tu ubicación para reportar una falla."
+          "locationWhenInUsePermission": "Innover usa tu ubicación para reportar una falla."
         }
       ],
       [
         "expo-audio",
         {
-          "microphonePermission": "Star Conectados usa el micrófono para notas de voz en el chat.",
+          "microphonePermission": "Innover usa el micrófono para notas de voz en el chat.",
           "recordAudioAndroid": true
         }
       ],
@@ -85,19 +85,19 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FFFFFF",
-          "image": "./assets/splash.png",
-          "imageWidth": 200,
+          "backgroundColor": "#030816",
+          "image": "./assets/innover-mark.png",
+          "imageWidth": 168,
           "resizeMode": "contain",
           "ios": {
-            "imageWidth": 200
+            "imageWidth": 168
           },
           "android": {
-            "imageWidth": 130
+            "imageWidth": 160
           },
           "dark": {
-            "backgroundColor": "#FFFFFF",
-            "image": "./assets/splash.png"
+            "backgroundColor": "#030816",
+            "image": "./assets/innover-mark.png"
           }
         }
       ]

@@ -72,7 +72,7 @@ const buttonTextVariants = cva(
     variants: {
       variant: {
         default: "text-primary-foreground",
-        destructive: "text-white",
+        destructive: "text-destructive-foreground",
         outline: cn(
           "group-active:text-accent-foreground",
           Platform.select({ web: "group-hover:text-accent-foreground" }),
@@ -108,6 +108,8 @@ const Button = ({
   variant,
   size,
   children,
+  disabled,
+  accessibilityState,
   ...props
 }: ButtonProps) => {
   const content =
@@ -117,12 +119,17 @@ const Button = ({
     <TextClassContext.Provider value={buttonTextVariants({ variant, size })}>
       <Pressable
         className={cn(
-          props.disabled && "opacity-50",
+          disabled && "opacity-50",
           buttonVariants({ variant, size }),
           className,
         )}
         role="button"
         accessibilityRole="button"
+        disabled={disabled}
+        accessibilityState={{
+          disabled: Boolean(disabled),
+          ...accessibilityState,
+        }}
         {...props}
       >
         {content}

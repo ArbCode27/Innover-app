@@ -17,7 +17,8 @@ import type { CompositeNavigationProp } from "@react-navigation/native";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
-import { RefreshControl, ScrollView, View } from "react-native";
+import * as React from "react";
+import { FlatList, Platform, RefreshControl, View } from "react-native";
 
 type ResolvedNavigation = CompositeNavigationProp<
   BottomTabNavigationProp<TechnicianTabParamList, "Resueltos">,
@@ -29,6 +30,7 @@ export const TechnicianResolvedScreen = () => {
   const navigation = useNavigation<ResolvedNavigation>();
   const tabBarContentPadding = useGlassTabBarContentPadding();
   const employeeId = profile?.technicianId ?? null;
+  const [isPullRefreshing, setIsPullRefreshing] = React.useState(false);
 
   useTechnicianCasosRealtime(employeeId);
 
@@ -37,6 +39,22 @@ export const TechnicianResolvedScreen = () => {
     queryFn: () => fetchTechnicianResolved(profile),
     enabled: Boolean(employeeId),
   });
+
+  const handleRefresh = React.useCallback(async () => {
+    setIsPullRefreshing(true);
+    try {
+      await resolvedQuery.refetch();
+    } finally {
+      setIsPullRefreshing(false);
+    }
+  }, [resolvedQuery]);
+
+  const handleOpenDetail = React.useCallback(
+    (casoId: string) => {
+      navigation.navigate("Caso", { casoId });
+    },
+    [navigation],
+  );
 
   const resolved = resolvedQuery.data ?? [];
 
@@ -58,42 +76,42 @@ export const TechnicianResolvedScreen = () => {
           void resolvedQuery.refetch();
         }}
       >
-        <ScrollView
+        <FlatList
+          data={resolved}
+          keyExtractor={(item) => item.id}
+          className="flex-1"
           contentContainerClassName="gap-4 p-4"
           contentContainerStyle={tabBarContentPadding}
+          initialNumToRender={8}
+          maxToRenderPerBatch={6}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === "android"}
           refreshControl={
             <RefreshControl
-              refreshing={
-                resolvedQuery.isRefetching && !resolvedQuery.isPending
-              }
-              onRefresh={() => {
-                void resolvedQuery.refetch();
-              }}
+              refreshing={isPullRefreshing}
+              onRefresh={handleRefresh}
             />
           }
-        >
-          <View className="gap-1">
-            <Text className="text-lg font-semibold text-foreground">
-              Resueltos
-            </Text>
-            <Text variant="muted">
-              {resolved.length === 1
-                ? "1 visita cerrada"
-                : `${resolved.length} visitas cerradas`}
-            </Text>
-          </View>
-
-          {resolved.map((caso) => (
+          ListHeaderComponent={
+            <View className="gap-1 pb-1">
+              <Text className="text-lg font-semibold text-foreground">
+                Resueltos
+              </Text>
+              <Text variant="muted">
+                {resolved.length === 1
+                  ? "1 visita cerrada"
+                  : `${resolved.length} visitas cerradas`}
+              </Text>
+            </View>
+          }
+          renderItem={({ item }) => (
             <QueueTicketCard
-              key={caso.id}
-              caso={caso}
+              caso={item}
               variant="resolved"
-              onOpenDetail={() =>
-                navigation.navigate("Caso", { casoId: caso.id })
-              }
+              onOpenDetail={handleOpenDetail}
             />
-          ))}
-        </ScrollView>
+          )}
+        />
       </ScreenState>
     </View>
   );

@@ -1,9 +1,12 @@
+import { sameOrganization } from "@/lib/map-api-organization";
 import { setUnauthorizedListener, UnauthorizedError } from "@/lib/api-client";
 import {
   authenticateWithBiometrics,
 } from "@/features/auth/biometric-gateway";
 import { hydrateRealtime } from "@/features/auth/session-gateway";
 import { useChatUnreadStore } from "@/features/chat/chat-unread-store";
+import { queryClient } from "@/lib/query-client";
+import { queryPersister } from "@/lib/query-persist";
 import {
   clearBiometricSession,
   clearSession,
@@ -24,6 +27,7 @@ export const isSameAppSession = (
   left.token === right.token &&
   left.role === right.role &&
   left.organization.id === right.organization.id &&
+  sameOrganization(left.organization, right.organization) &&
   left.client?.id === right.client?.id &&
   left.technician?.id === right.technician?.id &&
   left.conversation?.id === right.conversation?.id &&
@@ -65,9 +69,11 @@ type AuthSessionValue = {
   isReady: boolean;
   session: AppChannelSession | null;
   profile: AppProfile | null;
+  organizationUnavailable: string | null;
   signIn: (session: AppChannelSession) => Promise<void>;
   signOut: () => Promise<void>;
   applySession: (session: AppChannelSession) => Promise<void>;
+  markOrganizationUnavailable: (message: string | null) => void;
 };
 
 const AuthSessionContext = React.createContext<AuthSessionValue | null>(null);
@@ -79,13 +85,26 @@ export const AuthSessionProvider = ({
 }) => {
   const [isReady, setIsReady] = React.useState(false);
   const [session, setSession] = React.useState<AppChannelSession | null>(null);
+  const [organizationUnavailable, setOrganizationUnavailable] = React.useState<
+    string | null
+  >(null);
 
   const signOut = React.useCallback(async () => {
     await clearSession();
     await clearBiometricSession();
     useChatUnreadStore.getState().clear();
+    queryClient.clear();
+    await queryPersister.removeClient();
+    setOrganizationUnavailable(null);
     setSession(null);
   }, []);
+
+  const markOrganizationUnavailable = React.useCallback(
+    (message: string | null) => {
+      setOrganizationUnavailable(message);
+    },
+    [],
+  );
 
   const applySession = React.useCallback(async (next: AppChannelSession) => {
     let changed = true;
@@ -104,6 +123,7 @@ export const AuthSessionProvider = ({
   const signIn = React.useCallback(
     async (next: AppChannelSession) => {
       useChatUnreadStore.getState().clear();
+      setOrganizationUnavailable(null);
       await applySession(next);
     },
     [applySession],
@@ -143,6 +163,8 @@ export const AuthSessionProvider = ({
           if (error instanceof UnauthorizedError) {
             await clearSession();
             await clearBiometricSession();
+            queryClient.clear();
+            await queryPersister.removeClient();
             if (!cancelled) {
               setSession(null);
             }
@@ -162,6 +184,9 @@ export const AuthSessionProvider = ({
 
   React.useEffect(() => {
     setUnauthorizedListener(() => {
+      queryClient.clear();
+      void queryPersister.removeClient();
+      setOrganizationUnavailable(null);
       setSession(null);
     });
     return () => setUnauthorizedListener(null);
@@ -172,11 +197,21 @@ export const AuthSessionProvider = ({
       isReady,
       session,
       profile: session ? profileFromSession(session) : null,
+      organizationUnavailable,
       signIn,
       signOut,
       applySession,
+      markOrganizationUnavailable,
     }),
-    [applySession, isReady, session, signIn, signOut],
+    [
+      applySession,
+      isReady,
+      markOrganizationUnavailable,
+      organizationUnavailable,
+      session,
+      signIn,
+      signOut,
+    ],
   );
 
   return (

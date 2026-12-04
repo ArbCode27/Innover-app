@@ -3,8 +3,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 import {
+  Building2,
   ChevronRight,
   CreditCard,
   FileText,
@@ -13,8 +15,10 @@ import {
   LogOut,
   Smartphone,
 } from "lucide-react-native";
+import { useColorScheme } from "nativewind";
 import * as React from "react";
 import {
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -38,6 +42,8 @@ const easeOut = Easing.out(Easing.cubic);
 type SessionSideMenuProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  organizationName: string;
+  organizationLogoUrl: string | null;
   displayName: string;
   initials: string;
   userCedula: string;
@@ -50,12 +56,15 @@ type SessionSideMenuProps = {
   onOpenHelp: () => void;
   onOpenAdvisory: () => void;
   onOpenDevices: () => void;
+  onOpenOrganization: () => void;
   onSignOut: () => void;
 };
 
 export const SessionSideMenu = ({
   open,
   onOpenChange,
+  organizationName,
+  organizationLogoUrl,
   displayName,
   initials,
   userCedula,
@@ -68,10 +77,13 @@ export const SessionSideMenu = ({
   onOpenHelp,
   onOpenAdvisory,
   onOpenDevices,
+  onOpenOrganization,
   onSignOut,
 }: SessionSideMenuProps) => {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const { colorScheme } = useColorScheme();
+  const schemeLabel = colorScheme === "dark" ? "Oscuro" : "Claro";
   const panelWidth = Math.min(Math.round(width * 0.86), 400);
   const [mounted, setMounted] = React.useState(false);
   const overlayProgress = useSharedValue(0);
@@ -163,23 +175,34 @@ export const SessionSideMenu = ({
             <ScrollView
               className="flex-1"
               contentContainerClassName="gap-4 px-5 pb-4">
-              <View className="gap-3 rounded-2xl border border-border/80 bg-muted/30 p-4">
+              <View className="gap-3 rounded-3xl border border-border/60 bg-muted/25 p-4 shadow-sm shadow-black/5">
                 <View className="flex-row items-center gap-3">
+                  {organizationLogoUrl ? (
+                    <Image
+                      source={{ uri: organizationLogoUrl }}
+                      accessibilityLabel={`Logo de ${organizationName}`}
+                      resizeMode="contain"
+                      style={{ width: 48, height: 48 }}
+                    />
+                  ) : null}
                   <View className="relative">
                     <Avatar
                       alt={displayName}
-                      className="size-14 border-2 border-primary/40">
-                      <AvatarFallback className="bg-primary/20">
+                      className="size-14 border-2 border-primary/30">
+                      <AvatarFallback className="bg-primary/15">
                         <Text className="text-lg font-black text-primary">
                           {initials}
                         </Text>
                       </AvatarFallback>
                     </Avatar>
-                    <View className="absolute bottom-0 right-0 size-3.5 rounded-full border-2 border-card bg-primary" />
+                    <View className="absolute bottom-0 right-0 size-3.5 rounded-full border-2 border-card bg-emerald-500" />
                   </View>
                   <View className="flex-1 gap-0.5">
                     <Text className="text-base font-black text-foreground">
                       {displayName}
+                    </Text>
+                    <Text className="text-xs font-semibold text-foreground" numberOfLines={1}>
+                      {organizationName}
                     </Text>
                     <Text className="text-xs font-bold text-primary">
                       {userCedula}
@@ -187,53 +210,73 @@ export const SessionSideMenu = ({
                     <View className="flex-row items-center gap-1.5 pt-0.5">
                       <View className="size-1.5 rounded-full bg-primary" />
                       <Text className="text-[10px] font-semibold text-primary">
-                        Sesión activa
+                        App Innover
                       </Text>
                     </View>
                   </View>
                 </View>
 
-                <View className="gap-2 border-t border-border/60 pt-3">
+                <View className="gap-2 border-t border-border/50 pt-3">
                   <SessionMetaRow label="Rol" value={roleLabel} />
                   <SessionMetaRow label="Contrato" value={contractNumber} />
                   <SessionMetaRow label="Nodo" value={zoneName} />
                 </View>
+
+                <View className="flex-row items-center justify-between rounded-2xl border border-border/60 bg-background/70 px-3 py-2.5">
+                  <View className="gap-0.5">
+                    <Text className="text-sm font-semibold text-foreground">
+                      Apariencia
+                    </Text>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Modo {schemeLabel}
+                    </Text>
+                  </View>
+                  <ThemeToggle />
+                </View>
               </View>
 
-              {showCustomerActions ? (
-                <View className="gap-2.5">
-                  <MenuActionRow
-                    icon={CreditCard}
-                    title="Facturación"
-                    description="Saldo, métodos de pago y comprobante"
-                    onPress={onOpenBilling}
-                  />
-                  <MenuActionRow
-                    icon={FileText}
-                    title="Contrato"
-                    description="Datos del plan y del servicio"
-                    onPress={onOpenContract}
-                  />
-                  <MenuActionRow
-                    icon={HelpCircle}
-                    title="Preguntas frecuentes"
-                    description="Pagos, tickets y tasa BCV"
-                    onPress={onOpenHelp}
-                  />
-                  <MenuActionRow
-                    icon={Headphones}
-                    title="Asesoría 24/7"
-                    description="Nova te atiende a cualquier hora"
-                    onPress={onOpenAdvisory}
-                  />
-                  <MenuActionRow
-                    icon={Smartphone}
-                    title="Dispositivos"
-                    description="Hasta 2 equipos por cuenta"
-                    onPress={onOpenDevices}
-                  />
-                </View>
-              ) : null}
+              <View className="gap-2.5">
+                <MenuActionRow
+                  icon={Building2}
+                  title="Datos de la empresa"
+                  description="Contacto, moneda y zona horaria"
+                  onPress={onOpenOrganization}
+                />
+                {showCustomerActions ? (
+                  <>
+                    <MenuActionRow
+                      icon={CreditCard}
+                      title="Facturación"
+                      description="Saldo, métodos de pago y comprobante"
+                      onPress={onOpenBilling}
+                    />
+                    <MenuActionRow
+                      icon={FileText}
+                      title="Contrato"
+                      description="Datos del plan y del servicio"
+                      onPress={onOpenContract}
+                    />
+                    <MenuActionRow
+                      icon={HelpCircle}
+                      title="Preguntas frecuentes"
+                      description="Pagos, tickets y tasa BCV"
+                      onPress={onOpenHelp}
+                    />
+                    <MenuActionRow
+                      icon={Headphones}
+                      title="Asesoría 24/7"
+                      description="Nova te atiende a cualquier hora"
+                      onPress={onOpenAdvisory}
+                    />
+                    <MenuActionRow
+                      icon={Smartphone}
+                      title="Dispositivos"
+                      description="Hasta 2 equipos por cuenta"
+                      onPress={onOpenDevices}
+                    />
+                  </>
+                ) : null}
+              </View>
             </ScrollView>
 
             <View className="gap-2.5 border-t border-border/70 px-5 pt-3">
@@ -292,7 +335,7 @@ const MenuActionRow = ({
     accessibilityRole="button"
     accessibilityLabel={title}
     className={cn(
-      "min-h-16 w-full flex-row items-center gap-3 rounded-2xl border border-border/80 bg-background px-3.5 py-3 active:bg-muted/50",
+      "min-h-16 w-full flex-row items-center gap-3 rounded-3xl border border-border/60 bg-card px-3.5 py-3 shadow-sm shadow-black/5 active:bg-muted/50",
       Platform.select({ web: "cursor-pointer" }),
     )}>
     <View className="size-11 items-center justify-center rounded-full bg-primary/10">

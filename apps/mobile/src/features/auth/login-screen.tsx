@@ -11,9 +11,12 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { Icon } from "@/components/ui/icon";
+import { InnoverIcon } from "@/components/brand-logo";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Separator } from "@/components/ui/separator";
 import { Text } from "@/components/ui/text";
 import { useAuthSession } from "@/features/auth/auth-session";
+import { useLoginOrganization } from "@/features/auth/use-login-organization";
 import {
   authenticateWithBiometrics,
   checkBiometricStatus,
@@ -51,14 +54,13 @@ import {
   Pressable,
   ScrollView,
   TextInput,
+  Image,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, {
   Circle,
   Defs,
-  LinearGradient,
-  Path,
   RadialGradient,
   Rect,
   Stop,
@@ -148,10 +150,17 @@ const AmbientBackground = () => {
             rx="75%"
             ry="55%"
             fx="85%"
-            fy="15%"
-          >
-            <Stop offset="0%" stopColor="rgb(51, 108, 255)" stopOpacity={0.28} />
-            <Stop offset="45%" stopColor="rgb(51, 108, 255)" stopOpacity={0.10} />
+            fy="15%">
+            <Stop
+              offset="0%"
+              stopColor="rgb(51, 108, 255)"
+              stopOpacity={0.28}
+            />
+            <Stop
+              offset="45%"
+              stopColor="rgb(51, 108, 255)"
+              stopOpacity={0.1}
+            />
             <Stop offset="100%" stopColor="rgb(5, 11, 24)" stopOpacity={0} />
           </RadialGradient>
 
@@ -162,73 +171,82 @@ const AmbientBackground = () => {
             rx="65%"
             ry="50%"
             fx="15%"
-            fy="85%"
-          >
+            fy="85%">
             <Stop offset="0%" stopColor="rgb(6, 182, 212)" stopOpacity={0.22} />
-            <Stop offset="50%" stopColor="rgb(51, 108, 255)" stopOpacity={0.08} />
-            <Stop offset="100%" stopColor="rgb(5, 11, 24)" stopOpacity={0} />
-          </RadialGradient>
-
-          <RadialGradient
-            id="cosmicRedGlow"
-            cx="90%"
-            cy="70%"
-            rx="45%"
-            ry="35%"
-            fx="90%"
-            fy="70%"
-          >
-            <Stop offset="0%" stopColor="rgb(239, 68, 68)" stopOpacity={0.12} />
+            <Stop
+              offset="50%"
+              stopColor="rgb(51, 108, 255)"
+              stopOpacity={0.08}
+            />
             <Stop offset="100%" stopColor="rgb(5, 11, 24)" stopOpacity={0} />
           </RadialGradient>
         </Defs>
 
-        <Rect x="0" y="0" width="100%" height="100%" fill="url(#cosmicBlueGlow)" />
-        <Rect x="0" y="0" width="100%" height="100%" fill="url(#cosmicCyanGlow)" />
-        <Rect x="0" y="0" width="100%" height="100%" fill="url(#cosmicRedGlow)" />
+        <Rect
+          x="0"
+          y="0"
+          width="100%"
+          height="100%"
+          fill="url(#cosmicBlueGlow)"
+        />
+        <Rect
+          x="0"
+          y="0"
+          width="100%"
+          height="100%"
+          fill="url(#cosmicCyanGlow)"
+        />
 
         <Circle cx="12%" cy="18%" r="1" fill="white" opacity={0.6} />
-        <Circle cx="88%" cy="24%" r="1.5" fill="rgb(56, 189, 248)" opacity={0.8} />
+        <Circle
+          cx="88%"
+          cy="24%"
+          r="1.5"
+          fill="rgb(56, 189, 248)"
+          opacity={0.8}
+        />
         <Circle cx="28%" cy="32%" r="1" fill="white" opacity={0.4} />
         <Circle cx="75%" cy="42%" r="1.2" fill="white" opacity={0.5} />
-        <Circle cx="15%" cy="62%" r="1.5" fill="rgb(51, 108, 255)" opacity={0.7} />
-        <Circle cx="92%" cy="78%" r="1" fill="rgb(239, 68, 68)" opacity={0.6} />
+        <Circle
+          cx="15%"
+          cy="62%"
+          r="1.5"
+          fill="rgb(51, 108, 255)"
+          opacity={0.7}
+        />
         <Circle cx="35%" cy="85%" r="1" fill="white" opacity={0.5} />
-        <Circle cx="60%" cy="92%" r="1.5" fill="rgb(56, 189, 248)" opacity={0.6} />
+        <Circle
+          cx="60%"
+          cy="92%"
+          r="1.5"
+          fill="rgb(56, 189, 248)"
+          opacity={0.6}
+        />
       </Svg>
     </View>
   );
 };
 
-const RedAccentBar = () => {
-  return (
-    <Svg width={48} height={4} viewBox="0 0 48 4" className="my-1">
-      <Defs>
-        <LinearGradient id="redAccentGrad" x1="0" y1="0" x2="1" y2="0">
-          <Stop offset="0%" stopColor="rgb(239, 68, 68)" stopOpacity={1} />
-          <Stop offset="70%" stopColor="rgb(51, 108, 255)" stopOpacity={0.8} />
-          <Stop offset="100%" stopColor="rgb(6, 182, 212)" stopOpacity={0} />
-        </LinearGradient>
-      </Defs>
-      <Rect width="48" height="4" rx="2" fill="url(#redAccentGrad)" />
-    </Svg>
-  );
+const LoginAccentBar = () => {
+  return <View className="my-1 h-1 w-12 rounded-full bg-primary" />;
 };
 
-const StarBrandIcon = () => {
-  return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"
-        fill="rgb(239, 68, 68)"
-      />
-    </Svg>
-  );
-};
+const initialsFor = (name: string) =>
+  name
+    .split(/\s+/)
+    .map((word) => word[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase() || "IN";
 
 export const LoginScreen = () => {
   const navigation = useNavigation();
   const { signIn } = useAuthSession();
+  const { organization, unavailable } = useLoginOrganization();
+  const organizationName = organization?.name?.trim() || "Innover";
+  const organizationLogoUrl = organization?.logoUrl?.trim() || null;
+  const organizationLegalName = organization?.legalName?.trim() || null;
 
   const [cedula, setCedula] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -238,15 +256,18 @@ export const LoginScreen = () => {
   const [successNotice, setSuccessNotice] = React.useState<string | null>(null);
   const [infoNotice, setInfoNotice] = React.useState<string | null>(null);
 
-  const [biometricStatus, setBiometricStatus] = React.useState<BiometricStatus>({
-    isHardwareAvailable: false,
-    isEnrolled: false,
-    savedCedula: null,
-    hasSavedSession: false,
-  });
+  const [biometricStatus, setBiometricStatus] = React.useState<BiometricStatus>(
+    {
+      isHardwareAvailable: false,
+      isEnrolled: false,
+      savedCedula: null,
+      hasSavedSession: false,
+    },
+  );
 
   const [showBiometricPrompt, setShowBiometricPrompt] = React.useState(false);
-  const [pendingSession, setPendingSession] = React.useState<AppChannelSession | null>(null);
+  const [pendingSession, setPendingSession] =
+    React.useState<AppChannelSession | null>(null);
   const [enrollChoice, setEnrollChoice] =
     React.useState<BiometricEnrollChoice>("fingerprint");
 
@@ -283,14 +304,19 @@ export const LoginScreen = () => {
   };
 
   const handleOpenTerms = () => {
+    const providerName = organization?.name?.trim() || "tu proveedor";
     setInfoNotice(
-      "Puedes consultar los términos de servicio comunicándote con atención al cliente de Star Conectados.",
+      `Puedes consultar los términos de servicio comunicándote con atención al cliente de ${providerName}.`,
     );
   };
 
   const handleOpenPrivacy = () => {
+    const providerName =
+      organizationLegalName ||
+      organization?.name?.trim() ||
+      "tu proveedor";
     setInfoNotice(
-      "Tus datos personales y de conexión están protegidos bajo las políticas de privacidad de Conexiones Innover.",
+      `Tus datos personales y de conexión están protegidos bajo las políticas de privacidad de ${providerName}.`,
     );
   };
 
@@ -385,7 +411,7 @@ export const LoginScreen = () => {
     setSuccessNotice(null);
 
     const result = await authenticateWithBiometrics(
-      "Escanea tu huella dactilar para acceder a Star Conectados",
+      "Escanea tu huella dactilar para acceder a Innover",
     );
 
     if (!result.ok) {
@@ -415,41 +441,58 @@ export const LoginScreen = () => {
   return (
     <View className="flex-1 bg-background">
       <AmbientBackground />
-      <SafeAreaView className="flex-1" edges={["top", "bottom", "left", "right"]}>
+      <SafeAreaView
+        className="flex-1"
+        edges={["top", "bottom", "left", "right"]}>
         <KeyboardAvoidingView
           className="flex-1"
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
+          behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <ScrollView
             contentContainerClassName="flex-grow justify-between px-6 py-4"
             keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
+            showsVerticalScrollIndicator={false}>
             {/* Barra superior con Brand Tag y botón volver */}
-            <View className="flex-row items-center justify-between pb-3">
+            <View className="flex-row items-center justify-between gap-2 pb-3">
               <Pressable
                 onPress={handleBack}
                 accessibilityRole="button"
                 accessibilityLabel="Volver"
-                className="min-h-11 min-w-11 h-11 w-11 items-center justify-center rounded-full border border-border/80 bg-card/90 shadow-md shadow-black/20 active:bg-muted dark:border-border/60 dark:bg-card/75"
-              >
+                className="min-h-11 min-w-11 h-11 w-11 items-center justify-center rounded-full border border-border/70 bg-card shadow-sm shadow-black/5 active:bg-muted">
                 <Icon as={ArrowLeft} size={20} className="text-foreground" />
               </Pressable>
 
-              {/* Tag de marca Star Conectados */}
-              <View className="flex-row items-center gap-2 rounded-full border border-border/80 bg-card/80 px-3 py-1.5 shadow-sm shadow-black/20">
-                <View className="items-center justify-center rounded-full bg-red-500/15 p-1">
-                  <StarBrandIcon />
-                </View>
-                <View>
-                  <Text className="text-xs font-bold tracking-wider text-foreground uppercase">
-                    STAR CONECTADOS
+              <View className="max-w-[200px] flex-1 flex-row items-center gap-2 rounded-full border border-border/70 bg-card/90 px-3 py-1.5 shadow-sm shadow-black/5">
+                {organizationLogoUrl ? (
+                  <Image
+                    source={{ uri: organizationLogoUrl }}
+                    accessibilityLabel={`Logo de ${organizationName}`}
+                    resizeMode="contain"
+                    style={{ width: 28, height: 28 }}
+                  />
+                ) : organization ? (
+                  <View
+                    accessibilityLabel={organizationName}
+                    className="size-7 items-center justify-center rounded-full bg-primary/15">
+                    <Text className="text-[10px] font-black text-primary">
+                      {initialsFor(organizationName)}
+                    </Text>
+                  </View>
+                ) : (
+                  <InnoverIcon size={28} />
+                )}
+                <View className="min-w-0 flex-1">
+                  <Text
+                    className="text-xs font-bold uppercase tracking-wider text-foreground"
+                    numberOfLines={1}>
+                    {organizationName}
                   </Text>
-                  <Text className="text-[10px] text-muted-foreground uppercase">
-                    PORTAL DE CLIENTES
+                  <Text className="text-[10px] uppercase text-muted-foreground">
+                    App Innover
                   </Text>
                 </View>
               </View>
+
+              <ThemeToggle />
             </View>
 
             {/* Contenido principal */}
@@ -458,8 +501,10 @@ export const LoginScreen = () => {
               <View className="flex-row items-center">
                 <View className="flex-row items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 dark:border-primary/20 dark:bg-primary/15">
                   <View className="size-2 rounded-full bg-primary" />
-                  <Text className="text-[11px] font-semibold tracking-wider text-primary uppercase">
-                    STAR CONECTADOS · ACCESO DE ABONADOS
+                  <Text
+                    className="text-[11px] font-semibold uppercase tracking-wider text-primary"
+                    numberOfLines={1}>
+                    {`${organizationName} · Gestiona tu internet desde casa`}
                   </Text>
                 </View>
               </View>
@@ -469,10 +514,8 @@ export const LoginScreen = () => {
                 <Text className="text-3xl font-extrabold tracking-tight text-foreground">
                   Iniciar Sesión
                 </Text>
-                <Text className="text-xl font-bold tracking-tight text-primary">
-                  Star Conectados
-                </Text>
-                <RedAccentBar />
+
+                <LoginAccentBar />
                 <Text className="pt-1 text-sm leading-relaxed text-muted-foreground">
                   Ingresa tu cédula y contraseña. Clientes, técnicos y
                   supervisores usan el mismo acceso.
@@ -480,6 +523,13 @@ export const LoginScreen = () => {
               </View>
 
               {/* Avisos de error, éxito o información */}
+              {unavailable ? (
+                <Alert icon={CircleAlert} variant="destructive">
+                  <AlertTitle>Proveedor no disponible</AlertTitle>
+                  <AlertDescription>{unavailable}</AlertDescription>
+                </Alert>
+              ) : null}
+
               {errorNotice ? (
                 <Alert icon={CircleAlert} variant="destructive">
                   <AlertTitle>{errorNotice.title}</AlertTitle>
@@ -502,7 +552,8 @@ export const LoginScreen = () => {
               ) : null}
 
               {/* Sección de Acceso con Huella Dactilar */}
-              {biometricStatus.isHardwareAvailable && biometricStatus.isEnrolled ? (
+              {biometricStatus.isHardwareAvailable &&
+              biometricStatus.isEnrolled ? (
                 biometricStatus.hasSavedSession ? (
                   /* Tarjeta de Inicio Rápido con Huella Dactilar vinculada */
                   <View className="gap-2.5 rounded-2xl border border-cyan-500/35 bg-card/90 p-4 shadow-xl shadow-cyan-500/10 dark:border-cyan-500/30">
@@ -526,9 +577,12 @@ export const LoginScreen = () => {
                         void handleBiometricLogin();
                       }}
                       disabled={isSubmitting}
-                      accessibilityLabel="Ingresar con huella dactilar"
-                    >
-                      <Icon as={Fingerprint} size={24} className="text-cyan-300" />
+                      accessibilityLabel="Ingresar con huella dactilar">
+                      <Icon
+                        as={Fingerprint}
+                        size={24}
+                        className="text-cyan-300"
+                      />
                       <Text className="text-base font-bold text-cyan-100">
                         Ingresar con Huella Dactilar
                       </Text>
@@ -542,8 +596,7 @@ export const LoginScreen = () => {
                         onPress={() => void handleUnlinkBiometrics()}
                         accessibilityRole="button"
                         accessibilityLabel="Desvincular huella de esta cuenta"
-                        className="min-h-11 items-center justify-center py-1"
-                      >
+                        className="min-h-11 items-center justify-center py-1">
                         <Text className="text-[11px] font-semibold text-rose-400 underline">
                           Desvincular
                         </Text>
@@ -557,7 +610,9 @@ export const LoginScreen = () => {
               {biometricStatus.hasSavedSession ? (
                 <View className="my-1 flex-row items-center">
                   <View className="h-[1px] flex-1 bg-border/80" />
-                  <Text variant="muted" className="px-3 text-xs font-medium uppercase">
+                  <Text
+                    variant="muted"
+                    className="px-3 text-xs font-medium uppercase">
                     o ingresa con tu contraseña
                   </Text>
                   <View className="h-[1px] flex-1 bg-border/80" />
@@ -590,13 +645,10 @@ export const LoginScreen = () => {
                       onPress={handleTogglePassword}
                       accessibilityRole="button"
                       accessibilityLabel={
-                        showPassword
-                          ? "Ocultar contraseña"
-                          : "Ver contraseña"
+                        showPassword ? "Ocultar contraseña" : "Ver contraseña"
                       }
                       className="min-h-11 min-w-11 items-center justify-center p-2"
-                      hitSlop={8}
-                    >
+                      hitSlop={8}>
                       <Icon
                         as={showPassword ? EyeOff : Eye}
                         size={20}
@@ -612,8 +664,7 @@ export const LoginScreen = () => {
                     void handleLogin();
                   }}
                   disabled={isSubmitting}
-                  accessibilityLabel="Entrar a mi cuenta"
-                >
+                  accessibilityLabel="Entrar a mi cuenta">
                   {isSubmitting ? (
                     <View className="flex-row items-center gap-2">
                       <ActivityIndicator size="small" color="white" />
@@ -626,7 +677,11 @@ export const LoginScreen = () => {
                       <Text className="text-base font-bold text-primary-foreground">
                         Entrar a mi cuenta
                       </Text>
-                      <Icon as={ArrowRight} size={18} className="text-primary-foreground" />
+                      <Icon
+                        as={ArrowRight}
+                        size={18}
+                        className="text-primary-foreground"
+                      />
                     </View>
                   )}
                 </Button>
@@ -636,14 +691,13 @@ export const LoginScreen = () => {
             {/* Aviso de términos y privacidad al pie */}
             <View className="mt-8 items-center pb-2">
               <Text variant="muted" className="text-center text-xs leading-4">
-                Conexiones Innover C.A. · Todos los derechos reservados
+                {organizationLegalName || organizationName} · App Innover
               </Text>
               <View className="mt-0.5 flex-row items-center gap-1">
                 <Pressable
                   accessibilityRole="link"
                   onPress={handleOpenTerms}
-                  className="min-h-11 items-center justify-center py-2"
-                >
+                  className="min-h-11 items-center justify-center py-2">
                   <Text className="text-xs font-semibold text-muted-foreground underline">
                     Términos de Servicio
                   </Text>
@@ -654,8 +708,7 @@ export const LoginScreen = () => {
                 <Pressable
                   accessibilityRole="link"
                   onPress={handleOpenPrivacy}
-                  className="min-h-11 items-center justify-center py-2"
-                >
+                  className="min-h-11 items-center justify-center py-2">
                   <Text className="text-xs font-semibold text-muted-foreground underline">
                     Política de Privacidad
                   </Text>
@@ -672,14 +725,12 @@ export const LoginScreen = () => {
           if (!open) {
             void handleSkipBiometricEnrollment();
           }
-        }}
-      >
+        }}>
         <DrawerContent className="bg-card">
           <DrawerHeader>
             <DrawerTitle>Activa el acceso con huella</DrawerTitle>
             <DrawerDescription>
-              Elige cómo quieres entrar a tu cuenta de Star Conectados la
-              próxima vez.
+              {`Elige cómo quieres entrar a tu cuenta de ${organizationName} la próxima vez.`}
             </DrawerDescription>
           </DrawerHeader>
 
@@ -697,8 +748,7 @@ export const LoginScreen = () => {
                     onPress={() => {
                       setEnrollChoice(option.value);
                     }}
-                    className="min-h-11 flex-row items-center justify-between gap-3 py-3.5 active:opacity-80"
-                  >
+                    className="min-h-11 flex-row items-center justify-between gap-3 py-3.5 active:opacity-80">
                     <View className="flex-1 gap-1 pr-2">
                       <View className="flex-row flex-wrap items-center gap-2">
                         <Text className="text-sm font-medium text-foreground">
@@ -720,8 +770,7 @@ export const LoginScreen = () => {
                         isSelected
                           ? "border-primary"
                           : "border-muted-foreground/40",
-                      )}
-                    >
+                      )}>
                       {isSelected ? (
                         <View className="size-2.5 rounded-full bg-primary" />
                       ) : null}
@@ -742,8 +791,7 @@ export const LoginScreen = () => {
                 enrollChoice === "fingerprint"
                   ? "Activar acceso con huella"
                   : "Continuar solo con contraseña"
-              }
-            >
+              }>
               <Text>
                 {enrollChoice === "fingerprint"
                   ? "Activar huella"
@@ -757,8 +805,7 @@ export const LoginScreen = () => {
                 onPress={() => {
                   void handleSkipBiometricEnrollment();
                 }}
-                accessibilityLabel="Ahora no"
-              >
+                accessibilityLabel="Ahora no">
                 <Text>Ahora no</Text>
               </Button>
             </DrawerClose>

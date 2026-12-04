@@ -2,6 +2,7 @@ import { useAuthSession } from "@/features/auth/auth-session";
 import { useChannelLiveStore } from "@/features/chat/channel-live-store";
 import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
+import { AppState } from "react-native";
 
 export const technicianQueueKey = (employeeId: string | null) =>
   ["technician-queue", employeeId] as const;
@@ -36,15 +37,16 @@ export const useTechnicianCasosRealtime = (employeeId: string | null) => {
     }
 
     const timer = setInterval(() => {
+      if (AppState.currentState !== "active") {
+        return;
+      }
       if (session?.role === "technician") {
         void queryClient.invalidateQueries({ queryKey: ["technician-queue"] });
         void queryClient.invalidateQueries({ queryKey: ["technician-resolved"] });
-        void queryClient.invalidateQueries({ queryKey: ["technician-caso"] });
       } else if (session?.role === "supervisor") {
         void queryClient.invalidateQueries({ queryKey: ["supervisor-team"] });
-        void queryClient.invalidateQueries({ queryKey: ["supervisor-metrics"] });
       }
-    }, 30_000);
+    }, 60_000);
 
     return () => {
       clearInterval(timer);

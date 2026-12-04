@@ -214,6 +214,10 @@ export const ChatComposer = ({
           onPress={handlePrimary}
           disabled={isSending || (textOnly && !hasText)}
           accessibilityRole="button"
+          accessibilityState={{
+            disabled: isSending || (textOnly && !hasText),
+            busy: isSending,
+          }}
           accessibilityLabel={
             textOnly
               ? "Enviar"

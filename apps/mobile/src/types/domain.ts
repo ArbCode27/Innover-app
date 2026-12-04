@@ -6,6 +6,9 @@ export type ClientAccountStatus =
   | "Suspendido"
   | "Prospecto";
 
+/** Proveedor de facturación. Solo para lógica interna; no mostrar en UI. */
+export type BillingSystem = "wispro" | "sae" | null;
+
 export type ConversationStatus = "abierto" | "proceso" | "resuelto";
 
 export type MessageType = "in" | "out" | "note";
@@ -58,7 +61,13 @@ export type AccountQuote = {
   zone: string | null;
   periodLabel: string | null;
   dueHint: string | null;
-  wisproLinked: boolean;
+  /** true si hay vínculo a Wispro o SAE. */
+  serviceLinked: boolean;
+  billingSystem: BillingSystem;
+  /** Corte de ciclo cuando aplica; mostrar sin nombrar proveedor. */
+  fechaCorte: string | null;
+  /** Monto de suscripción cuando aplica. */
+  suscripcion: string | null;
   billingStale: boolean;
   contractState: string | null;
   contractStateLabel: string | null;
@@ -88,25 +97,34 @@ export type AppPaymentRecord = {
   receiptMediaUrl: string | null;
 };
 
+/** Claves de método publicadas por el CRM (`organization_payment_methods` / SAE). */
 export type PaymentMethodId =
   | "pago_movil"
   | "transferencia"
-  | "deposito"
-  | "deposito_usd";
+  | "zelle"
+  | "binance"
+  | "paypal";
+
+export type PaymentMethodSource = "manual" | "sae";
 
 export type PaymentCopyField = {
   label: string;
   value: string;
 };
 
+/** Opción de lista: una fila por método manual o por cuenta SAE publicada. */
 export type PaymentMethodOption = {
-  id: PaymentMethodId;
+  /** Clave estable: `method_key` (manual) o `sae:<id_cuba>`. */
+  optionId: string;
+  methodKey: PaymentMethodId;
   title: string;
   description: string | null;
+  source: PaymentMethodSource;
 };
 
 export type PaymentInstructions = {
-  methodId: PaymentMethodId;
+  optionId: string;
+  methodKey: PaymentMethodId;
   methodTitle: string;
   bankName: string;
   confirmAmountLabel: string;
@@ -125,7 +143,8 @@ export type ContractSnapshot = {
   contractStateLabel: string | null;
   contractId: string | null;
   accountStatus: ClientAccountStatus;
-  wisproLinked: boolean;
+  serviceLinked: boolean;
+  billingSystem: BillingSystem;
   pppoeUsername: string | null;
   ipAddress: string | null;
 };
@@ -234,3 +253,84 @@ export type ServiceNotice = {
     action: ServiceNoticeCtaAction;
   };
 };
+
+export type PonIncidentType =
+  | "massive_outage"
+  | "altered_power"
+  | "mixed"
+  | "resolved"
+  | "LOS"
+  | "Potencia alterada"
+  | "Power fail"
+  | "Offline"
+  | string;
+
+export type PonIncidentStatus = "active" | "resolved" | string;
+
+export type PonIncident = {
+  id: string;
+  board: number;
+  port: number;
+  incidentType: PonIncidentType;
+  affectedCount: number;
+  losCount: number;
+  alteredCount: number;
+  status: PonIncidentStatus;
+  firstDetectedAt: string;
+  lastAlertSentAt?: string | null;
+  acknowledgedAt: string | null;
+  durationText: string;
+  clientsCount: number;
+};
+
+export type PonIncidentMetrics = {
+  totalOnus: number;
+  totalOnline: number;
+  totalLos: number;
+  totalAlteredPower: number;
+  totalPowerFail: number;
+  totalOffline: number;
+  totalPortsInAlert: number;
+};
+
+export type PonPortSummary = {
+  board: number;
+  port: number;
+  total: number;
+  online: number;
+  affected: number;
+  healthRatio: number;
+  hasActiveAlert: boolean;
+};
+
+export type PonDisconnectedClient = {
+  id: number;
+  clientId: number;
+  name: string;
+  phone: string | null;
+  cedula: string | null;
+  zone: string | null;
+  board: number;
+  port: number;
+  sn: string;
+  onuExternalId: string;
+  status: string;
+  rxSignal: number | null;
+  incidentType: "LOS" | "Potencia alterada" | "Power fail" | "Offline";
+  startedAt: string;
+  durationMs?: number;
+  durationText: string;
+};
+
+export type PonIncidentsResponse = {
+  metrics: PonIncidentMetrics;
+  incidents: PonIncident[];
+  portsSummary: PonPortSummary[];
+  disconnectedClients: PonDisconnectedClient[];
+};
+
+export type PonIncidentAction =
+  | { action: "acknowledge"; incidentId: string }
+  | { action: "resolve"; board: number; port: number }
+  | { action: "simulate_push"; board?: number; port?: number };
+

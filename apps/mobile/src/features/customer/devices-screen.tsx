@@ -19,6 +19,7 @@ import {
   revokeSessionDevice,
   seedForeignDevicesForCedula,
 } from "@/features/devices/devices-gateway";
+import { organizationDisplayName } from "@/lib/map-api-organization";
 import type { AppDevice } from "@/types/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Info, Smartphone, Trash2 } from "lucide-react-native";
@@ -26,7 +27,8 @@ import * as React from "react";
 import { ScrollView, View } from "react-native";
 
 export const CustomerDevicesScreen = () => {
-  const { profile, signOut } = useAuthSession();
+  const { profile, session, signOut } = useAuthSession();
+  const organizationName = organizationDisplayName(session?.organization);
   const queryClient = useQueryClient();
   const queryKey = ["session-devices", profile?.loginCedula] as const;
 
@@ -72,7 +74,7 @@ export const CustomerDevicesScreen = () => {
             </Badge>
           </View>
           <CardDescription className="text-xs">
-            Tu cuenta de Conexiones Innover puede estar activa en máximo dos
+            Tu cuenta de {organizationName} puede estar activa en máximo dos
             equipos.
           </CardDescription>
         </CardHeader>

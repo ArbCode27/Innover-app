@@ -32,7 +32,7 @@ export const AttachReceiptScreen = () => {
     useNavigation<NativeStackNavigationProp<BillingStackParamList>>();
   const route =
     useRoute<RouteProp<BillingStackParamList, "AdjuntarComprobante">>();
-  const { methodId } = route.params;
+  const { optionId, methodKey } = route.params;
 
   const [picked, setPicked] = React.useState<PickedReceipt | null>(null);
   const [pickerError, setPickerError] = React.useState<string | null>(null);
@@ -75,7 +75,7 @@ export const AttachReceiptScreen = () => {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["chat-snapshot"] });
-      navigation.navigate("PagoRecibido", { methodId });
+      navigation.navigate("PagoRecibido", { optionId, methodKey });
     },
     onError: (error) => {
       setPickerError(

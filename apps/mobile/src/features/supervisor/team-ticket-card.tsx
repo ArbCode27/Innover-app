@@ -21,19 +21,20 @@ import {
   UserRound,
 } from "lucide-react-native";
 import { Pressable, View } from "react-native";
+import * as React from "react";
 
 type TeamTicketCardProps = {
   caso: AppCaso;
-  onOpen: () => void;
+  onOpen: (casoId: string) => void;
   /** Cuando la lista ya está agrupada o filtrada por técnico. */
   showTechnician?: boolean;
 };
 
-export const TeamTicketCard = ({
+export const TeamTicketCard = React.memo(function TeamTicketCard({
   caso,
   onOpen,
   showTechnician = false,
-}: TeamTicketCardProps) => {
+}: TeamTicketCardProps) {
   const chrome = ticketPriorityChrome(caso.priority);
   const clientName = caso.clientName?.trim() || "Cliente";
   const zone = caso.addressText?.trim() || "Sin zona";
@@ -49,7 +50,7 @@ export const TeamTicketCard = ({
 
   return (
     <Pressable
-      onPress={onOpen}
+      onPress={() => onOpen(caso.id)}
       accessibilityRole="button"
       accessibilityLabel={[
         `Ticket de ${clientName}`,
@@ -167,4 +168,4 @@ export const TeamTicketCard = ({
       </View>
     </Pressable>
   );
-};
+});

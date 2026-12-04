@@ -1,12 +1,13 @@
 import { apiClient } from "@/lib/api-client";
 import {
+  initialContractFromClientSession,
   initialQuoteFromClientSession,
   mapApiBilling,
   mapApiContracts,
 } from "@/lib/map-api-billing";
 import type { AccountQuote, ContractSnapshot } from "@/types/domain";
 
-export { initialQuoteFromClientSession };
+export { initialContractFromClientSession, initialQuoteFromClientSession };
 
 export const fetchAccountQuote = async (options?: {
   refresh?: boolean;

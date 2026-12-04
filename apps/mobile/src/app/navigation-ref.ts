@@ -52,6 +52,23 @@ export const openMyTicket = () => {
   });
 };
 
+export const openSupervisorIncidents = (params?: {
+  board?: number;
+  port?: number;
+}) => {
+  if (!navigationRef.isReady()) {
+    return;
+  }
+
+  navigationRef.navigate("SupervisorApp", {
+    screen: "SupervisorTabs",
+    params: {
+      screen: "Incidencias",
+      params,
+    },
+  });
+};
+
 export const openAlertsOrQueue = () => {
   if (!navigationRef.isReady()) {
     return;
@@ -66,10 +83,7 @@ export const openAlertsOrQueue = () => {
   }
 
   if (current.name === "SupervisorApp") {
-    navigationRef.navigate("SupervisorApp", {
-      screen: "SupervisorTabs",
-      params: { screen: "Equipo" },
-    });
+    openSupervisorIncidents();
     return;
   }
 
@@ -87,4 +101,104 @@ export const openAlertsOrQueue = () => {
       params: { screen: "Inicio" },
     });
   }
+};
+
+export const openTechnicianCaso = (casoId: string) => {
+  if (!navigationRef.isReady()) {
+    setTimeout(() => openTechnicianCaso(casoId), 250);
+    return;
+  }
+
+  navigationRef.navigate("TechnicianApp", {
+    screen: "Caso",
+    params: { casoId },
+  });
+};
+
+export const openTechnicianQueue = () => {
+  if (!navigationRef.isReady()) {
+    setTimeout(() => openTechnicianQueue(), 250);
+    return;
+  }
+
+  navigationRef.navigate("TechnicianApp", {
+    screen: "TechnicianTabs",
+    params: { screen: "Cola" },
+  });
+};
+
+export const openSupervisorTicketDetail = (casoId: string) => {
+  if (!navigationRef.isReady()) {
+    setTimeout(() => openSupervisorTicketDetail(casoId), 250);
+    return;
+  }
+
+  navigationRef.navigate("SupervisorApp", {
+    screen: "TicketDetalle",
+    params: { casoId },
+  });
+};
+
+export const openTicketForRole = (options: {
+  ticketId?: string | null;
+  role?: string | null;
+}) => {
+  if (!navigationRef.isReady()) {
+    setTimeout(() => openTicketForRole(options), 250);
+    return;
+  }
+
+  const { ticketId, role } = options;
+
+  if (role === "technician") {
+    if (ticketId) {
+      openTechnicianCaso(ticketId);
+      return;
+    }
+    openTechnicianQueue();
+    return;
+  }
+
+  if (role === "supervisor") {
+    if (ticketId) {
+      openSupervisorTicketDetail(ticketId);
+      return;
+    }
+    navigationRef.navigate("SupervisorApp", {
+      screen: "SupervisorTabs",
+      params: { screen: "Equipo" },
+    });
+    return;
+  }
+
+  if (role === "customer") {
+    openMyTicket();
+    return;
+  }
+
+  // Fallback examinando la jerarquía activa de navegación
+  const state = navigationRef.getRootState();
+  const current = state?.routes[state?.index ?? 0];
+  if (current?.name === "TechnicianApp") {
+    if (ticketId) {
+      openTechnicianCaso(ticketId);
+      return;
+    }
+    openTechnicianQueue();
+    return;
+  }
+
+  if (current?.name === "SupervisorApp") {
+    if (ticketId) {
+      openSupervisorTicketDetail(ticketId);
+      return;
+    }
+    navigationRef.navigate("SupervisorApp", {
+      screen: "SupervisorTabs",
+      params: { screen: "Equipo" },
+    });
+    return;
+  }
+
+  openMyTicket();
 };

@@ -1,9 +1,18 @@
 import {
   API_BASE_URL,
   APP_CHANNEL_SECRET,
+  ORGANIZATION_SLUG,
   hasChannelSecret,
 } from "@/lib/app-env";
+import {
+  mapBillingSystem,
+  resolveServiceLinked,
+} from "@/lib/map-api-billing";
 import { mapApiConversation, mapRealtime } from "@/lib/map-api-message";
+import {
+  toAppOrganization,
+  type ApiOrganizationPayload,
+} from "@/lib/map-api-organization";
 import {
   multipartResultToResponse,
   postMultipartFile,
@@ -16,6 +25,7 @@ import {
 import {
   API_ERROR_CODES,
   NETWORK_NOTICE,
+  TIMEOUT_NOTICE,
 } from "@/lib/user-notice";
 import type {
   ApiBillingResponse,
@@ -26,6 +36,7 @@ import type {
   ApiPaymentInstructionsResponse,
   ApiPaymentsResponse,
   ApiRealtimePayload,
+  AppChannelOrganization,
   AppChannelSession,
   GetMessagesResponse,
   GetTicketResponse,
@@ -37,6 +48,10 @@ import type {
   SendMediaInput,
   SendMessageResponse,
 } from "@/types/app-channel";
+import type {
+  PonIncidentAction,
+  PonIncidentsResponse,
+} from "@/types/domain";
 
 export class ApiError extends Error {
   constructor(
@@ -71,6 +86,14 @@ export class NetworkError extends ApiError {
   }
 }
 
+/** Abort por tiempo de espera del cliente — no implica que el dispositivo esté offline. */
+export class TimeoutError extends ApiError {
+  constructor(readonly causeMessage?: string) {
+    super(TIMEOUT_NOTICE.description, 0, API_ERROR_CODES.TIMEOUT);
+    this.name = "TimeoutError";
+  }
+}
+
 type UnauthorizedListener = () => void;
 
 let unauthorizedListener: UnauthorizedListener | null = null;
@@ -98,10 +121,10 @@ const fallbackMessageForStatus = (status: number) => {
     return "No pudimos validar tu acceso. Inténtalo de nuevo.";
   }
   if (status === 403) {
-    return "Tu acceso a la app no está activo. Comunícate con Innover.";
+    return "Tu acceso a la app no está activo. Comunícate con tu proveedor.";
   }
   if (status === 404) {
-    return "No encontramos esa cédula en Conexiones Innover.";
+    return "No encontramos esa cédula en el sistema de tu proveedor.";
   }
   if (status === 413) {
     return "El archivo es demasiado grande. Inténtalo con uno más liviano.";
@@ -192,15 +215,50 @@ const nativeFetchMessage = (error: unknown): string | undefined => {
   return undefined;
 };
 
-const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+/** Lecturas: fallar antes de ~12s para no encadenar skeleton eterno + reintento. */
+const DEFAULT_REQUEST_TIMEOUT_MS = 12_000;
+
+const isAbortLike = (error: unknown) => {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  const maybe = error as { name?: string; message?: string };
+  const message = (maybe.message ?? "").toLowerCase();
+  return (
+    maybe.name === "AbortError" ||
+    message === "aborted" ||
+    message.includes("aborted")
+  );
+};
+
+const throwTransportError = (
+  error: unknown,
+  context: { url: string; timedOut: boolean; label: string },
+): never => {
+  const causeMessage = nativeFetchMessage(error);
+  if (__DEV__) {
+    console.warn(`[api] ${context.label}`, {
+      url: context.url,
+      timedOut: context.timedOut,
+      causeMessage,
+      error,
+    });
+  }
+  if (context.timedOut || isAbortLike(error)) {
+    throw new TimeoutError(causeMessage);
+  }
+  throw new NetworkError(causeMessage);
+};
 
 const request = async (
   url: string,
   init?: RequestInit,
   timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
-) => {
+): Promise<Response> => {
   const controller = new AbortController();
+  let timedOut = false;
   const timer = setTimeout(() => {
+    timedOut = true;
     controller.abort();
   }, timeoutMs);
 
@@ -210,11 +268,7 @@ const request = async (
       signal: init?.signal ?? controller.signal,
     });
   } catch (error) {
-    const causeMessage = nativeFetchMessage(error);
-    if (__DEV__) {
-      console.warn("[api] network", { url, causeMessage, error });
-    }
-    throw new NetworkError(causeMessage);
+    return throwTransportError(error, { url, timedOut, label: "transport" });
   } finally {
     clearTimeout(timer);
   }
@@ -232,7 +286,7 @@ const authorizedHeaders = async (): Promise<Record<string, string>> => {
 type SessionApiResponse = {
   token: string;
   role?: "customer" | "technician" | "supervisor";
-  organization: { id: string; name: string; slug: string };
+  organization: ApiOrganizationPayload;
   client: {
     id: number;
     name: string;
@@ -240,8 +294,12 @@ type SessionApiResponse = {
     cedula?: string | null;
     app_enabled?: boolean;
     zone?: string | null;
+    service_linked?: boolean;
+    billing_system?: "wispro" | "sae" | null;
     wispro_linked?: boolean;
     wispro_id?: string | null;
+    sae_linked?: boolean;
+    sae_abonado_id?: string | null;
     account?: string | null;
     plan?: string | null;
     debt?: number | null;
@@ -253,6 +311,8 @@ type SessionApiResponse = {
     plan_name?: string | null;
     ppp_profile?: string | null;
     calculated_at?: string | null;
+    fecha_corte?: string | null;
+    suscripcion?: string | null;
   } | null;
   technician?: {
     id: string;
@@ -274,7 +334,7 @@ const toSession = (payload: SessionApiResponse): AppChannelSession => {
   return {
     token: payload.token,
     role,
-    organization: payload.organization,
+    organization: toAppOrganization(payload.organization),
     client: payload.client
       ? {
           id: payload.client.id,
@@ -283,8 +343,12 @@ const toSession = (payload: SessionApiResponse): AppChannelSession => {
           cedula: payload.client.cedula ?? undefined,
           appEnabled: payload.client.app_enabled,
           zone: payload.client.zone ?? null,
+          serviceLinked: resolveServiceLinked(payload.client),
+          billingSystem: mapBillingSystem(payload.client.billing_system),
           wisproLinked: Boolean(payload.client.wispro_linked),
           wisproId: payload.client.wispro_id ?? null,
+          saeLinked: Boolean(payload.client.sae_linked),
+          saeAbonadoId: payload.client.sae_abonado_id ?? null,
           account: payload.client
             .account as NonNullable<AppChannelSession["client"]>["account"],
           plan: payload.client.plan ?? null,
@@ -297,6 +361,8 @@ const toSession = (payload: SessionApiResponse): AppChannelSession => {
           planName: payload.client.plan_name ?? null,
           pppProfile: payload.client.ppp_profile ?? null,
           calculatedAt: payload.client.calculated_at ?? null,
+          fechaCorte: payload.client.fecha_corte ?? null,
+          suscripcion: payload.client.suscripcion ?? null,
         }
       : null,
     technician: payload.technician
@@ -318,19 +384,15 @@ const toSession = (payload: SessionApiResponse): AppChannelSession => {
 
 const requestMultipart = async (
   input: Parameters<typeof postMultipartFile>[0],
-) => {
+): Promise<Awaited<ReturnType<typeof postMultipartFile>>> => {
   try {
     return await postMultipartFile(input);
   } catch (error) {
-    const causeMessage = nativeFetchMessage(error);
-    if (__DEV__) {
-      console.warn("[api] multipart", {
-        url: input.url,
-        causeMessage,
-        error,
-      });
-    }
-    throw new NetworkError(causeMessage);
+    return throwTransportError(error, {
+      url: input.url,
+      timedOut: isAbortLike(error),
+      label: "multipart",
+    });
   }
 };
 
@@ -340,7 +402,7 @@ export class ApiClient {
       throw new ApiError(
         __DEV__
           ? "La app no está configurada. Reinicia Expo desde apps/mobile."
-          : "No pudimos entrar. Inténtalo más tarde o comunícate con Star Conectados.",
+          : "No pudimos entrar. Inténtalo más tarde o comunícate con tu proveedor.",
         401,
         API_ERROR_CODES.APP_SECRET_MISSING,
       );
@@ -504,6 +566,46 @@ export class ApiClient {
     return handleResponse<ApiPaymentsResponse>(response);
   };
 
+  /**
+   * Perfil para la pantalla de acceso, antes de tener token.
+   * El mismo `GET /api/app/organization`, con el secreto de canal.
+   */
+  getOrganizationPreview = async (): Promise<AppChannelOrganization> => {
+    if (!hasChannelSecret()) {
+      throw new ApiError(
+        "No pudimos identificar al proveedor. Inténtalo más tarde.",
+        401,
+        API_ERROR_CODES.APP_SECRET_MISSING,
+      );
+    }
+    const query = ORGANIZATION_SLUG
+      ? `?slug=${encodeURIComponent(ORGANIZATION_SLUG)}`
+      : "";
+    const response = await request(
+      `${API_BASE_URL}/api/app/organization${query}`,
+      {
+        method: "GET",
+        headers: { "x-app-secret": APP_CHANNEL_SECRET },
+      },
+    );
+    const payload = await handleResponse<{
+      organization: ApiOrganizationPayload;
+    }>(response, { expireOnUnauthorized: false });
+    return toAppOrganization(payload.organization);
+  };
+
+  getOrganization = async (): Promise<AppChannelOrganization> => {
+    const headers = await authorizedHeaders();
+    const response = await request(`${API_BASE_URL}/api/app/organization`, {
+      method: "GET",
+      headers,
+    });
+    const payload = await handleResponse<{
+      organization: ApiOrganizationPayload;
+    }>(response);
+    return toAppOrganization(payload.organization);
+  };
+
   getPaymentInstructions = async (options?: {
     method?: string;
   }): Promise<ApiPaymentInstructionsResponse> => {
@@ -652,6 +754,7 @@ export class ApiClient {
     const response = await request(
       `${API_BASE_URL}/api/app/supervisor/tickets${query}`,
       { method: "GET", headers },
+      10_000,
     );
     return handleResponse(response);
   };
@@ -674,8 +777,54 @@ export class ApiClient {
     const response = await request(
       `${API_BASE_URL}/api/app/supervisor/metrics?range=${encodeURIComponent(range)}`,
       { method: "GET", headers },
+      10_000,
     );
     return handleResponse(response);
+  };
+
+  getSupervisorIncidents = async (options?: {
+    board?: number;
+    port?: number;
+    status?: string;
+  }): Promise<PonIncidentsResponse> => {
+    const headers = await authorizedHeaders();
+    const params = new URLSearchParams();
+    if (options?.board != null) {
+      params.set("board", String(options.board));
+    }
+    if (options?.port != null) {
+      params.set("port", String(options.port));
+    }
+    if (options?.status && options.status !== "all") {
+      params.set("status", options.status);
+    }
+    const query = params.toString() ? `?${params.toString()}` : "";
+    const response = await request(
+      `${API_BASE_URL}/api/app/supervisor/incidents${query}`,
+      { method: "GET", headers },
+      8_000,
+    );
+    return handleResponse<PonIncidentsResponse>(response);
+  };
+
+  postSupervisorIncidentAction = async (
+    body: PonIncidentAction,
+  ): Promise<{ success: boolean; [key: string]: unknown }> => {
+    const headers = await authorizedHeaders();
+    const response = await request(
+      `${API_BASE_URL}/api/app/supervisor/incidents`,
+      {
+        method: "POST",
+        headers: {
+          ...headers,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    return handleResponse<{ success: boolean; [key: string]: unknown }>(
+      response,
+    );
   };
 }
 

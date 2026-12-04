@@ -1,6 +1,4 @@
-import { Text } from "@/components/ui/text";
 import { THEME } from "@/lib/theme";
-import { cn } from "@/lib/utils";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { BlurView } from "expo-blur";
 import { useColorScheme } from "nativewind";
@@ -48,8 +46,6 @@ const isHiddenTabBarStyle = (style: unknown) => {
   }
   return "display" in style && style.display === "none";
 };
-
-const isChatRoute = (name: string) => name === "Chat";
 
 export const GlassTabBar = ({
   state,
@@ -101,17 +97,17 @@ export const GlassTabBar = ({
           overflow: "hidden",
           borderWidth: 1,
           borderColor: isDark
-            ? "hsla(210, 40%, 98%, 0.12)"
-            : "hsla(0, 0%, 100%, 0.55)",
-          shadowColor: theme.foreground,
-          shadowOpacity: 0.12,
-          shadowRadius: 24,
-          shadowOffset: { width: 0, height: 12 },
-          elevation: 16,
+            ? "hsla(210, 40%, 98%, 0.10)"
+            : "hsla(0, 0%, 100%, 0.70)",
+          shadowColor: "#000",
+          shadowOpacity: isDark ? 0.35 : 0.08,
+          shadowRadius: 20,
+          shadowOffset: { width: 0, height: 10 },
+          elevation: 14,
         }}>
         {Platform.OS !== "web" ? (
           <BlurView
-            intensity={isDark ? 42 : 64}
+            intensity={isDark ? 48 : 70}
             tint={isDark ? "dark" : "light"}
             style={StyleSheet.absoluteFill}
           />
@@ -122,14 +118,14 @@ export const GlassTabBar = ({
             StyleSheet.absoluteFill,
             {
               backgroundColor: isDark
-                ? "hsla(226, 42%, 14%, 0.38)"
-                : "hsla(0, 0%, 100%, 0.36)",
+                ? "hsla(230, 24%, 14%, 0.72)"
+                : "hsla(0, 0%, 100%, 0.78)",
             },
             webGlassStyle,
           ]}
         />
         <View
-          className="flex-row items-center"
+          className="flex-row items-center justify-center"
           style={{
             flex: 1,
             paddingHorizontal: PILL_PAD,
@@ -142,7 +138,6 @@ export const GlassTabBar = ({
             }
 
             const isFocused = state.index === index;
-            const isFeatured = isChatRoute(route.name);
             const label =
               typeof options.tabBarLabel === "string"
                 ? options.tabBarLabel
@@ -150,21 +145,17 @@ export const GlassTabBar = ({
                   ? options.title
                   : route.name;
 
-            const iconColor = isFeatured
-              ? theme.primaryForeground
-              : isFocused
-                ? theme.primary
-                : theme.mutedForeground;
+            const iconColor = isFocused
+              ? theme.primary
+              : theme.mutedForeground;
 
-            const icon = options.tabBarIcon ? (
-              options.tabBarIcon({
-                focused: isFocused,
-                color: iconColor,
-                size: 22,
-              })
-            ) : (
-              <Text className="text-[10px] font-bold">{label}</Text>
-            );
+            const icon = options.tabBarIcon
+              ? options.tabBarIcon({
+                  focused: isFocused,
+                  color: iconColor,
+                  size: 22,
+                })
+              : null;
 
             const handlePress = () => {
               const event = navigation.emit({
@@ -193,10 +184,7 @@ export const GlassTabBar = ({
                 className="items-center justify-center"
                 style={{ width: ITEM_SIZE, height: ITEM_SIZE }}>
                 <View
-                  className={cn(
-                    "items-center justify-center rounded-full",
-                    isFeatured && "bg-primary",
-                  )}
+                  className="items-center justify-center"
                   style={{ width: BUBBLE_SIZE, height: BUBBLE_SIZE }}>
                   {icon}
                 </View>

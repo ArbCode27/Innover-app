@@ -19,13 +19,14 @@ import {
 import { useTechnicianCasosRealtime } from "@/features/technician/use-casos-realtime";
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { RefreshControl, View } from "react-native";
 
 export const SupervisorTeamScreen = () => {
   const { profile } = useAuthSession();
   const tabBarContentPadding = useGlassTabBarContentPadding();
   const [dateFilter, setDateFilter] = React.useState<TeamDateFilter>("all");
   const [technicianKey, setTechnicianKey] = React.useState<string | null>(null);
+  const [isPullRefreshing, setIsPullRefreshing] = React.useState(false);
 
   useTechnicianCasosRealtime(profile?.supervisorId ?? "supervisor-team");
 
@@ -34,6 +35,15 @@ export const SupervisorTeamScreen = () => {
     queryFn: () => fetchTeamSnapshot(profile),
     enabled: profile?.role === "supervisor",
   });
+
+  const handleRefresh = React.useCallback(async () => {
+    setIsPullRefreshing(true);
+    try {
+      await snapshotQuery.refetch();
+    } finally {
+      setIsPullRefreshing(false);
+    }
+  }, [snapshotQuery]);
 
   const pendingTickets = React.useMemo(
     () => filterTeamTickets(snapshotQuery.data?.tickets ?? [], "pending"),
@@ -134,24 +144,17 @@ export const SupervisorTeamScreen = () => {
         onRetry={() => {
           void snapshotQuery.refetch();
         }}>
-        <ScrollView
-          contentContainerClassName="gap-3 p-4"
+        <TeamTicketList
+          tickets={tickets}
+          groupByTechnician={technicianKey == null}
           contentContainerStyle={tabBarContentPadding}
           refreshControl={
             <RefreshControl
-              refreshing={
-                snapshotQuery.isRefetching && !snapshotQuery.isPending
-              }
-              onRefresh={() => {
-                void snapshotQuery.refetch();
-              }}
+              refreshing={isPullRefreshing}
+              onRefresh={handleRefresh}
             />
-          }>
-          <TeamTicketList
-            tickets={tickets}
-            groupByTechnician={technicianKey == null}
-          />
-        </ScrollView>
+          }
+        />
       </ScreenState>
     </View>
   );

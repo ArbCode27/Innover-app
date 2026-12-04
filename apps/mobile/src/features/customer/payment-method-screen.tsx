@@ -8,7 +8,7 @@ import {
   PaymentStepHeader,
 } from "@/features/customer/payment-chrome";
 import { fetchPaymentMethodOptions } from "@/features/customer/payment-instructions-gateway";
-import type { PaymentMethodId } from "@/types/domain";
+import type { PaymentMethodId, PaymentMethodOption } from "@/types/domain";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
@@ -17,19 +17,23 @@ import {
   Building2,
   CircleDollarSign,
   Smartphone,
+  Wallet,
 } from "lucide-react-native";
 import * as React from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const iconForMethod = (id: PaymentMethodId) => {
-  if (id === "pago_movil") {
+const iconForMethod = (methodKey: PaymentMethodId) => {
+  if (methodKey === "pago_movil") {
     return Smartphone;
   }
-  if (id === "transferencia") {
+  if (methodKey === "transferencia") {
     return ArrowLeftRight;
   }
-  if (id === "deposito_usd") {
+  if (methodKey === "zelle" || methodKey === "paypal") {
+    return Wallet;
+  }
+  if (methodKey === "binance") {
     return CircleDollarSign;
   }
   return Building2;
@@ -50,8 +54,11 @@ export const PaymentMethodScreen = () => {
     queryFn: fetchPaymentMethodOptions,
   });
 
-  const handleSelect = (methodId: PaymentMethodId) => {
-    navigation.navigate("ConfirmarBanco", { methodId });
+  const handleSelect = (option: PaymentMethodOption) => {
+    navigation.navigate("ConfirmarBanco", {
+      optionId: option.optionId,
+      methodKey: option.methodKey,
+    });
   };
 
   const quote = quoteQuery.data;
@@ -94,17 +101,17 @@ export const PaymentMethodScreen = () => {
             <View className="gap-3">
               {methods.map((option) => (
                 <PaymentMethodRow
-                  key={option.id}
+                  key={option.optionId}
                   title={option.title}
                   description={option.description}
                   icon={
                     <Icon
-                      as={iconForMethod(option.id)}
+                      as={iconForMethod(option.methodKey)}
                       size={20}
                       className="text-primary"
                     />
                   }
-                  onPress={() => handleSelect(option.id)}
+                  onPress={() => handleSelect(option)}
                   accessibilityLabel={`Pagar con ${option.title}`}
                 />
               ))}
