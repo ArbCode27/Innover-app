@@ -215,8 +215,14 @@ const nativeFetchMessage = (error: unknown): string | undefined => {
   return undefined;
 };
 
-/** Lecturas: fallar antes de ~12s para no encadenar skeleton eterno + reintento. */
+/** Lecturas generales: fallar antes de ~12s (evita skeletons eternos). */
 const DEFAULT_REQUEST_TIMEOUT_MS = 12_000;
+
+/** POST texto chat: contrato app↔CRM (cold start Vercel holgado). */
+const CHAT_TEXT_TIMEOUT_MS = 20_000;
+
+/** Adjuntos chat: 60s; sin tope el upload podía colgarse sin feedback. */
+const MULTIPART_REQUEST_TIMEOUT_MS = 60_000;
 
 const isAbortLike = (error: unknown) => {
   if (!error || typeof error !== "object") {
@@ -384,15 +390,31 @@ const toSession = (payload: SessionApiResponse): AppChannelSession => {
 
 const requestMultipart = async (
   input: Parameters<typeof postMultipartFile>[0],
+  timeoutMs = MULTIPART_REQUEST_TIMEOUT_MS,
 ): Promise<Awaited<ReturnType<typeof postMultipartFile>>> => {
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      const abortError = new Error("aborted");
+      abortError.name = "AbortError";
+      reject(abortError);
+    }, timeoutMs);
+  });
+
   try {
-    return await postMultipartFile(input);
+    return await Promise.race([postMultipartFile(input), timeoutPromise]);
   } catch (error) {
     return throwTransportError(error, {
       url: input.url,
-      timedOut: isAbortLike(error),
+      timedOut: timedOut || isAbortLike(error),
       label: "multipart",
     });
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
   }
 };
 
@@ -449,16 +471,26 @@ export class ApiClient {
     return handleResponse<GetMessagesResponse>(response);
   };
 
-  sendText = async (content: string): Promise<SendMessageResponse> => {
+  sendText = async (
+    content: string,
+    clientMessageId: string,
+  ): Promise<SendMessageResponse> => {
     const headers = await authorizedHeaders();
-    const response = await request(`${API_BASE_URL}/api/app/messages`, {
-      method: "POST",
-      headers: {
-        ...headers,
-        "Content-Type": "application/json",
+    const response = await request(
+      `${API_BASE_URL}/api/app/messages`,
+      {
+        method: "POST",
+        headers: {
+          ...headers,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          content,
+          client_message_id: clientMessageId,
+        }),
       },
-      body: JSON.stringify({ content }),
-    });
+      CHAT_TEXT_TIMEOUT_MS,
+    );
     return handleResponse<SendMessageResponse>(response);
   };
 
@@ -466,6 +498,7 @@ export class ApiClient {
     const headers = await authorizedHeaders();
     const fields: Record<string, string> = {
       media_type: input.mediaType,
+      client_message_id: input.clientMessageId,
     };
     const caption = input.caption?.trim();
     if (caption) {
@@ -707,6 +740,7 @@ export class ApiClient {
 
   sendTechnicianText = async (
     content: string,
+    clientMessageId: string,
   ): Promise<SendMessageResponse> => {
     const headers = await authorizedHeaders();
     const response = await request(
@@ -717,8 +751,12 @@ export class ApiClient {
           ...headers,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ content }),
+        body: JSON.stringify({
+          content,
+          client_message_id: clientMessageId,
+        }),
       },
+      CHAT_TEXT_TIMEOUT_MS,
     );
     return handleResponse<SendMessageResponse>(response);
   };

@@ -3,16 +3,9 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { ScreenState } from "@/components/screen-state";
 import { useAuthSession } from "@/features/auth/auth-session";
-import {
-  fetchConversationSnapshot,
-  retryFailedDraft,
-  sendClientDraft,
-} from "@/features/chat/app-chat-gateway";
-import {
-  CHAT_QUERY_KEY,
-  dropOptimistic,
-  upsertMessages,
-} from "@/features/chat/chat-cache";
+import { fetchConversationSnapshot } from "@/features/chat/app-chat-gateway";
+import { catchUpChannel } from "@/features/chat/catch-up";
+import { CHAT_QUERY_KEY } from "@/features/chat/chat-cache";
 import {
   connectionStatusLabel,
   useChannelLiveStore,
@@ -37,28 +30,30 @@ import {
   MessageBubble,
 } from "@/features/chat/message-bubble";
 import { useKeyboardHeight } from "@/features/chat/use-keyboard-height";
+import { useOutboundSend } from "@/features/chat/use-outbound-send";
 import { useVoiceRecorder } from "@/features/chat/use-voice-recorder";
 import { loadSession } from "@/lib/session-storage";
 import { noticeFromUnknown } from "@/lib/user-notice";
-import type { ChatSnapshot } from "@/types/app-channel";
 import type { AppMessage, MessageMediaType, OutboundClientDraft } from "@/types/domain";
 import { useIsFocused, useRoute } from "@react-navigation/native";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Radio } from "lucide-react-native";
 import * as React from "react";
 import {
+  AppState,
   FlatList,
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
   View,
+  type AppStateStatus,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-/** Solo si Realtime no está live y el chat está enfocado. */
-const POLL_WHEN_OFFLINE_MS = 20_000;
+/** Realtime caído: poll incremental ≤3s mientras el chat está abierto. */
+const POLL_WHEN_OFFLINE_MS = 3_000;
 
 const sameSenderGroup = (left: AppMessage, right: AppMessage) =>
   left.type === right.type && left.senderType === right.senderType;
@@ -89,7 +84,7 @@ const buildChatRows = (messages: AppMessage[]): ChatListRow[] =>
       !sameDay(message.createdAt, next.createdAt);
 
     return {
-      id: String(message.id),
+      id: message.clientMessageId ?? String(message.id),
       message,
       showDay,
       showAuthor,
@@ -98,19 +93,22 @@ const buildChatRows = (messages: AppMessage[]): ChatListRow[] =>
   });
 
 const chatRowPropsAreEqual = (
-  previous: { row: ChatListRow },
-  next: { row: ChatListRow },
+  previous: { row: ChatListRow; onRetry?: (message: AppMessage) => void },
+  next: { row: ChatListRow; onRetry?: (message: AppMessage) => void },
 ) =>
   previous.row.id === next.row.id &&
   previous.row.message === next.row.message &&
   previous.row.showDay === next.row.showDay &&
   previous.row.showAuthor === next.row.showAuthor &&
-  previous.row.isLastInGroup === next.row.isLastInGroup;
+  previous.row.isLastInGroup === next.row.isLastInGroup &&
+  previous.onRetry === next.onRetry;
 
 const ChatMessageRow = React.memo(function ChatMessageRow({
   row,
+  onRetry,
 }: {
   row: ChatListRow;
+  onRetry?: (message: AppMessage) => void;
 }) {
   return (
     <View className="gap-2">
@@ -127,14 +125,11 @@ const ChatMessageRow = React.memo(function ChatMessageRow({
         message={row.message}
         showAuthor={row.showAuthor}
         isLastInGroup={row.isLastInGroup}
+        onRetry={onRetry}
       />
     </View>
   );
 }, chatRowPropsAreEqual);
-
-const renderChatRow = ({ item }: { item: ChatListRow }) => (
-  <ChatMessageRow row={item} />
-);
 
 const readChatIntent = (params: object | undefined) => {
   if (!params || !("intent" in params)) {
@@ -155,10 +150,7 @@ export const ChatScreen = () => {
   const connectionStatus = useChannelLiveStore((state) => state.status);
   const route = useRoute();
   const draft = useComposerStore((state) => state.draft);
-  const failedDraft = useComposerStore((state) => state.failedDraft);
   const setDraft = useComposerStore((state) => state.setDraft);
-  const markFailed = useComposerStore((state) => state.markFailed);
-  const clearFailed = useComposerStore((state) => state.clearFailed);
   const recorder = useVoiceRecorder();
   const listRef = React.useRef<FlatList<ChatListRow>>(null);
   const stickToBottomRef = React.useRef(true);
@@ -170,6 +162,21 @@ export const ChatScreen = () => {
   const isFieldRole =
     profile?.role === "technician" || profile?.role === "supervisor";
 
+  const {
+    sendDraft,
+    retryDraft,
+    failedDraft,
+    lastSendError,
+    hydrateQueueIntoCache,
+    drainOutboundQueue,
+  } = useOutboundSend({
+    role: profile?.role,
+    isFieldRole,
+    conversationId: session?.conversation?.id,
+    conversationStatus: session?.conversation?.status,
+    conversationHumanMode: session?.conversation?.humanMode,
+  });
+
   React.useEffect(() => {
     useChatFocusStore.getState().setChatFocused(isFocused);
     return () => {
@@ -177,12 +184,44 @@ export const ChatScreen = () => {
     };
   }, [isFocused]);
 
+  const syncChatWithServer = React.useCallback(async () => {
+    if (!session) {
+      return;
+    }
+    await hydrateQueueIntoCache();
+    await catchUpChannel(queryClient, profile?.role);
+    await drainOutboundQueue();
+  }, [
+    drainOutboundQueue,
+    hydrateQueueIntoCache,
+    profile?.role,
+    queryClient,
+    session,
+  ]);
+
+  // Al enfocar / volver a foreground: sync + reconciliar cola local.
+  React.useEffect(() => {
+    if (!isFocused || !session) {
+      return;
+    }
+    void syncChatWithServer();
+
+    const handleAppState = (next: AppStateStatus) => {
+      if (next === "active") {
+        void syncChatWithServer();
+      }
+    };
+    const subscription = AppState.addEventListener("change", handleAppState);
+    return () => {
+      subscription.remove();
+    };
+  }, [isFocused, session, syncChatWithServer]);
+
   const snapshotQuery = useQuery({
     queryKey: CHAT_QUERY_KEY,
     queryFn: () => fetchConversationSnapshot(),
     enabled: Boolean(session),
-    // Con Realtime live no hace falta refetch periódico; si no está live, mantenemos frescura de 15s para no bloquear el render
-    staleTime: isLive ? 60_000 : 15_000,
+    staleTime: isLive ? 60_000 : 2_000,
     refetchOnMount: false,
     refetchOnReconnect: !isLive,
     refetchInterval: isLive || !isFocused ? false : POLL_WHEN_OFFLINE_MS,
@@ -236,98 +275,51 @@ export const ChatScreen = () => {
     useChatUnreadStore.getState().syncFromMessages(incomingIds, isFocused);
   }, [isFieldRole, isFocused, snapshotQuery.data?.messages]);
 
-  const sendMutation = useMutation({
-    mutationFn: sendClientDraft,
-    onMutate: async (payload) => {
-      await queryClient.cancelQueries({ queryKey: CHAT_QUERY_KEY });
-      const previous = queryClient.getQueryData<ChatSnapshot>(CHAT_QUERY_KEY);
-      queryClient.setQueryData<ChatSnapshot>(CHAT_QUERY_KEY, (current) => {
-        const snapshot = current ?? snapshotQuery.data;
-        if (!snapshot) {
-          return current;
-        }
-        const optimistic: AppMessage = {
-          id: -Date.now(),
-          conversationId: snapshot.conversation.id,
-          type: "in",
-          content: payload.content,
-          senderType: isFieldRole ? "technician" : "client",
-          sentBy: null,
-          status: "pending",
-          createdAt: new Date().toISOString(),
-          mediaType: payload.mediaType,
-          mediaUrl: payload.mediaUrl,
-          mimeType: payload.mimeType,
-          caption: payload.caption,
-          latitude: payload.latitude,
-          longitude: payload.longitude,
-          locationName: payload.locationName,
-        };
-        return {
-          ...snapshot,
-          messages: [...snapshot.messages, optimistic],
-        };
-      });
-      return { previous };
-    },
-    onSuccess: (sent) => {
-      setDraft("");
+  const enqueueDraft = React.useCallback(
+    (payload: Omit<OutboundClientDraft, "clientMessageId"> & {
+      clientMessageId?: string;
+    }) => {
+      stickToBottomRef.current = true;
       setPickerError(null);
-      queryClient.setQueryData<ChatSnapshot>(CHAT_QUERY_KEY, (current) => {
-        if (!current) {
-          return {
-            conversation: {
-              id: sent.conversationId,
-              status: session?.conversation?.status ?? "abierto",
-              humanMode: session?.conversation?.humanMode ?? false,
-            },
-            messages: [sent],
-          };
-        }
-        return {
-          ...current,
-          messages: upsertMessages(dropOptimistic(current.messages), [sent]),
-        };
-      });
+      sendDraft(payload);
     },
-    onError: (_error, payload, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(CHAT_QUERY_KEY, context.previous);
+    [sendDraft],
+  );
+
+  const handleRetryMessage = React.useCallback(
+    (message: AppMessage) => {
+      if (!message.clientMessageId) {
+        return;
       }
-      markFailed(payload);
-    },
-  });
-
-  const retryMutation = useMutation({
-    mutationFn: retryFailedDraft,
-    onSuccess: (sent) => {
-      clearFailed();
-      queryClient.setQueryData<ChatSnapshot>(CHAT_QUERY_KEY, (current) => {
-        if (!current) {
-          return current;
-        }
-        return {
-          ...current,
-          messages: upsertMessages(dropOptimistic(current.messages), [sent]),
-        };
+      stickToBottomRef.current = true;
+      retryDraft({
+        content: message.content,
+        clientMessageId: message.clientMessageId,
+        mediaType: message.mediaType,
+        mediaUrl: message.mediaUrl,
+        mimeType: message.mimeType,
+        caption: message.caption,
+        latitude: message.latitude,
+        longitude: message.longitude,
+        locationName: message.locationName,
       });
     },
-  });
+    [retryDraft],
+  );
 
-  const sendDraft = (payload: OutboundClientDraft) => {
-    if (sendMutation.isPending) {
-      return;
-    }
-    stickToBottomRef.current = true;
-    sendMutation.mutate(payload);
-  };
+  const renderChatRow = React.useCallback(
+    ({ item }: { item: ChatListRow }) => (
+      <ChatMessageRow row={item} onRetry={handleRetryMessage} />
+    ),
+    [handleRetryMessage],
+  );
 
   const handleSendText = () => {
     const content = draft.trim();
     if (!content) {
       return;
     }
-    sendDraft({ content });
+    enqueueDraft({ content });
   };
 
   const handlePickedMedia = async (
@@ -352,7 +344,7 @@ export const ChatScreen = () => {
         return;
       }
       const caption = draft.trim() || undefined;
-      sendDraft({
+      enqueueDraft({
         content: caption ?? fallbackCaption,
         mediaType,
         mediaUrl: picked.uri,
@@ -381,7 +373,7 @@ export const ChatScreen = () => {
       const payload = outage
         ? await buildOutageLocationDraft()
         : await buildChatLocationDraft();
-      sendDraft(payload);
+      enqueueDraft(payload);
     } catch (error) {
       setPickerError(
         error instanceof Error
@@ -403,7 +395,7 @@ export const ChatScreen = () => {
       if (!recorded) {
         return;
       }
-      sendDraft({
+      enqueueDraft({
         content: "Nota de voz",
         mediaType: "audio",
         mediaUrl: recorded.uri,
@@ -544,7 +536,7 @@ export const ChatScreen = () => {
               refreshing={pullRefreshing}
               onRefresh={() => {
                 setPullRefreshing(true);
-                void snapshotQuery.refetch().finally(() => {
+                void syncChatWithServer().finally(() => {
                   setPullRefreshing(false);
                 });
               }}
@@ -556,9 +548,9 @@ export const ChatScreen = () => {
       {failedDraft ? (
         <View className="flex-row items-center justify-between gap-3 border-t border-border bg-card px-4 py-2">
           <Text className="flex-1 text-sm text-muted-foreground">
-            {sendMutation.error
+            {lastSendError
               ? noticeFromUnknown(
-                  sendMutation.error,
+                  lastSendError,
                   "No se envió el mensaje",
                 ).description
               : "No se envió el mensaje. Toca Reenviar cuando tengas señal."}
@@ -567,7 +559,8 @@ export const ChatScreen = () => {
             variant="outline"
             size="sm"
             onPress={() => {
-              retryMutation.mutate(failedDraft);
+              stickToBottomRef.current = true;
+              retryDraft(failedDraft);
             }}
             accessibilityLabel="Reenviar"
           >
@@ -587,7 +580,7 @@ export const ChatScreen = () => {
       <ChatComposer
         draft={draft}
         onDraftChange={setDraft}
-        isSending={sendMutation.isPending}
+        isSending={false}
         isRecording={recorder.isRecording}
         recordingSeconds={recorder.elapsedSeconds}
         textOnly={isFieldRole}

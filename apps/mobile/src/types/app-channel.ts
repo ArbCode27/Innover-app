@@ -167,6 +167,8 @@ export type ApiMessage = {
   sent_by: string | null;
   status: string;
   created_at: string;
+  /** Idempotencia app↔CRM. */
+  client_message_id?: string | null;
   media_url: string | null;
   media_type: MessageMediaType | null;
   mime_type: string | null;
@@ -198,6 +200,8 @@ export type GetMessagesResponse = {
 
 export type SendMessageResponse = {
   success: true;
+  /** true si el CRM ya tenía este `client_message_id` (reintento idempotente). */
+  duplicate?: boolean;
   message: ApiMessage;
 };
 
@@ -216,6 +220,7 @@ export type SendMediaInput = {
   mediaType: Exclude<MessageMediaType, "location">;
   mimeType: string;
   fileName: string;
+  clientMessageId: string;
   caption?: string;
   content?: string;
 };

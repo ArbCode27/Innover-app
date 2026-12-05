@@ -1,5 +1,11 @@
 import { Text } from "@/components/ui/text";
+import {
+  SPLASH_BACKGROUND,
+  SPLASH_IMAGE_WIDTH,
+  SPLASH_LOGO_WIDTH_RATIO,
+} from "@/lib/splash-brand";
 import type { AppChannelOrganization } from "@/types/app-channel";
+import * as SplashScreen from "expo-splash-screen";
 import * as React from "react";
 import {
   Dimensions,
@@ -32,9 +38,12 @@ const LOGO = require("../../assets/innover-mark.png");
 
 const SCREEN_W = Dimensions.get("window").width;
 const SCREEN_H = Dimensions.get("window").height;
-/** Logo mediano: protagonista sin tapar la escena. */
-const LOGO_W = Math.min(Math.round(SCREEN_W * 0.42), 176);
-const RING_SIZE = LOGO_W + 56;
+/** Logo mediano: mismo tope que `SPLASH_IMAGE_WIDTH` del splash nativo. */
+const LOGO_W = Math.min(
+  Math.round(SCREEN_W * SPLASH_LOGO_WIDTH_RATIO),
+  SPLASH_IMAGE_WIDTH,
+);
+const RING_SIZE = LOGO_W + 40;
 
 const BootAmbientBackground = () => {
   return (
@@ -311,10 +320,16 @@ export const AppBootScreen = ({
   const logoUrl = organization?.logoUrl?.trim() || null;
   const organizationName = organization?.name?.trim() || null;
 
+  const handleLayout = React.useCallback(() => {
+    // Transición nativo → JS sin flash: misma marca, mismo fondo.
+    void SplashScreen.hideAsync();
+  }, []);
+
   return (
     <View
       className="flex-1"
-      style={{ backgroundColor: "rgb(3, 8, 22)" }}
+      style={{ backgroundColor: SPLASH_BACKGROUND }}
+      onLayout={handleLayout}
       accessibilityLabel={
         organizationName ? `Cargando ${organizationName}` : "Cargando Innover"
       }>

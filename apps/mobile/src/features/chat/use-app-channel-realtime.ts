@@ -1,7 +1,13 @@
 import { catchUpChannel } from "@/features/chat/catch-up";
 import { useChannelLiveStore } from "@/features/chat/channel-live-store";
-import { CHAT_QUERY_KEY, upsertMessages } from "@/features/chat/chat-cache";
+import {
+  CHAT_QUERY_KEY,
+  confirmOutboundMessage,
+  upsertMessages,
+} from "@/features/chat/chat-cache";
+import { chatTelemetry } from "@/features/chat/chat-telemetry";
 import { useChatUnreadStore } from "@/features/chat/chat-unread-store";
+import { removeOutboundQueueItem } from "@/features/chat/outbound-queue";
 import { useAuthSession } from "@/features/auth/auth-session";
 import {
   invalidateCustomerTickets,
@@ -205,11 +211,19 @@ export const useAppChannelRealtime = () => {
             messages: [mapped],
           };
         }
+        const messages =
+          mapped.type === "in" && mapped.clientMessageId
+            ? confirmOutboundMessage(currentSnap.messages, mapped)
+            : upsertMessages(currentSnap.messages, [mapped]);
         return {
           ...currentSnap,
-          messages: upsertMessages(currentSnap.messages, [mapped]),
+          messages,
         };
       });
+
+      if (mapped.type === "in" && mapped.clientMessageId) {
+        void removeOutboundQueueItem(mapped.clientMessageId);
+      }
 
       if (
         isFieldRole &&
@@ -274,6 +288,7 @@ export const useAppChannelRealtime = () => {
         if (cancelled) {
           return;
         }
+        chatTelemetry("realtime_status", { status });
         if (status === "SUBSCRIBED") {
           reconnectAttemptRef.current = 0;
           markLive(status);

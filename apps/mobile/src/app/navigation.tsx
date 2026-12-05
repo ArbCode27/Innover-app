@@ -37,6 +37,7 @@ import { TechnicianQueueScreen } from "@/features/technician/queue-screen";
 import { TechnicianResolvedScreen } from "@/features/technician/resolved-screen";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import * as SplashScreen from "expo-splash-screen";
 import {
   Activity,
   BarChart3,
@@ -355,6 +356,14 @@ const SupervisorNavigator = () => {
 export const RootNavigator = () => {
   const { session, profile, isReady, organizationUnavailable, signOut } =
     useAuthSession();
+
+  React.useEffect(() => {
+    if (!isReady) {
+      return;
+    }
+    // Login / app principal: ocultar splash nativo (boot ya lo hace en onLayout).
+    void SplashScreen.hideAsync();
+  }, [isReady]);
 
   if (!isReady) {
     return <AppBootScreen organization={session?.organization ?? null} />;

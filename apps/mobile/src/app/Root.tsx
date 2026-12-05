@@ -9,7 +9,6 @@ import {
 import { NAV_THEME } from "@/lib/theme";
 import { NavigationContainer } from "@react-navigation/native";
 import { PortalHost } from "@rn-primitives/portal";
-import * as SplashScreen from "expo-splash-screen";
 import { useColorScheme } from "nativewind";
 import * as React from "react";
 import { StyleSheet, View } from "react-native";
@@ -37,14 +36,12 @@ export const Root = () => {
     };
   }, [setColorScheme]);
 
-  React.useEffect(() => {
-    if (!schemeReady) {
-      return;
-    }
-    void SplashScreen.hideAsync();
-  }, [schemeReady]);
-
   const scheme: AppColorScheme = colorScheme === "dark" ? "dark" : "light";
+
+  if (!schemeReady) {
+    // El splash nativo permanece hasta AppBootScreen / sesión lista.
+    return null;
+  }
 
   return (
     <GestureHandlerRootView className="flex-1">

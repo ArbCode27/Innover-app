@@ -11,7 +11,9 @@ const readCurrentPosition = async (deniedMessage: string) => {
   });
 };
 
-export const buildChatLocationDraft = async (): Promise<OutboundClientDraft> => {
+export type LocationOutboundDraft = Omit<OutboundClientDraft, "clientMessageId">;
+
+export const buildChatLocationDraft = async (): Promise<LocationOutboundDraft> => {
   const position = await readCurrentPosition(
     "Necesitamos tu ubicación para compartirla.",
   );
@@ -24,15 +26,16 @@ export const buildChatLocationDraft = async (): Promise<OutboundClientDraft> => 
   };
 };
 
-export const buildOutageLocationDraft = async (): Promise<OutboundClientDraft> => {
-  const position = await readCurrentPosition(
-    "Necesitamos tu ubicación para reportar la falla.",
-  );
-  return {
-    content: "Tengo una falla en el servicio.",
-    mediaType: "location",
-    latitude: position.coords.latitude,
-    longitude: position.coords.longitude,
-    locationName: "Ubicación de la falla",
+export const buildOutageLocationDraft =
+  async (): Promise<LocationOutboundDraft> => {
+    const position = await readCurrentPosition(
+      "Necesitamos tu ubicación para reportar la falla.",
+    );
+    return {
+      content: "Tengo una falla en el servicio.",
+      mediaType: "location",
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+      locationName: "Ubicación de la falla",
+    };
   };
-};

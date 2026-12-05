@@ -29,6 +29,7 @@ export const HumanModeNotice = ({
   };
 
   const title = isFieldRole ? "Oficina en línea" : "Atendido por asesor";
+  // Con human_mode no se espera a Nova; el asesor responde en este hilo.
   const description = isFieldRole
     ? "Un asesor del CRM responderá en este hilo."
     : "Un asesor humano está en esta conversación.";

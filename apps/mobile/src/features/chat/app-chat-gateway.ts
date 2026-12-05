@@ -1,11 +1,12 @@
-import { loadSession, saveSession } from "@/lib/session-storage";
+import { visibleMessageType } from "@/features/chat/chat-cache";
+import { isValidClientMessageId } from "@/features/chat/client-message-id";
 import { apiClient } from "@/lib/api-client";
 import {
   mapApiConversation,
   mapApiMessage,
   mapRealtime,
 } from "@/lib/map-api-message";
-import { visibleMessageType } from "@/features/chat/chat-cache";
+import { loadSession, saveSession } from "@/lib/session-storage";
 import type {
   AppChannelSession,
   ChatSnapshot,
@@ -16,6 +17,11 @@ import type { AppMessage, OutboundClientDraft } from "@/types/domain";
 
 const isFieldRole = (session: AppChannelSession | null) =>
   session?.role === "technician" || session?.role === "supervisor";
+
+export type SendClientResult = {
+  message: AppMessage;
+  duplicate: boolean;
+};
 
 /** Persiste conversation (+ realtime si viene) tras el primer GET de campo. */
 export const mergeFieldChatIntoSession = async (
@@ -72,33 +78,68 @@ export const fetchConversationSnapshot = async (
   };
 };
 
-export const sendClientText = async (content: string): Promise<AppMessage> => {
+const requireClientMessageId = (clientMessageId: string) => {
+  if (!isValidClientMessageId(clientMessageId)) {
+    throw new Error(
+      "Falta client_message_id válido (8–80 caracteres) para enviar el mensaje.",
+    );
+  }
+};
+
+export const sendClientText = async (
+  content: string,
+  clientMessageId: string,
+): Promise<SendClientResult> => {
   const trimmed = content.trim();
   if (trimmed.length < 1 || trimmed.length > 4096) {
     throw new Error("El mensaje debe tener entre 1 y 4096 caracteres.");
   }
+  requireClientMessageId(clientMessageId);
+
   const session = await loadSession();
   const field = isFieldRole(session);
   const payload = field
-    ? await apiClient.sendTechnicianText(trimmed)
-    : await apiClient.sendText(trimmed);
-  return mapApiMessage(payload.message);
+    ? await apiClient.sendTechnicianText(trimmed, clientMessageId)
+    : await apiClient.sendText(trimmed, clientMessageId);
+
+  const message = mapApiMessage({
+    ...payload.message,
+    client_message_id:
+      payload.message.client_message_id ?? clientMessageId,
+    status: payload.message.status || "delivered",
+  });
+
+  return {
+    message,
+    duplicate: Boolean(payload.duplicate),
+  };
 };
 
 export const sendClientMedia = async (
   input: SendMediaInput,
-): Promise<AppMessage> => {
+): Promise<SendClientResult> => {
+  requireClientMessageId(input.clientMessageId);
   if (isFieldRole(await loadSession())) {
     throw new Error(
       "Por ahora el chat de campo solo admite texto. Envía el adjunto por otro canal o contacta a oficina.",
     );
   }
   const payload = await apiClient.sendMedia(input);
-  return mapApiMessage(payload.message);
+  const message = mapApiMessage({
+    ...payload.message,
+    client_message_id:
+      payload.message.client_message_id ?? input.clientMessageId,
+    status: payload.message.status || "delivered",
+  });
+  return {
+    message,
+    duplicate: Boolean(payload.duplicate),
+  };
 };
 
 const locationContent = (draft: OutboundClientDraft) => {
-  const label = draft.locationName?.trim() || draft.content.trim() || "Ubicación";
+  const label =
+    draft.locationName?.trim() || draft.content.trim() || "Ubicación";
   if (draft.latitude != null && draft.longitude != null) {
     return `${label}: ${draft.latitude}, ${draft.longitude}`;
   }
@@ -107,18 +148,20 @@ const locationContent = (draft: OutboundClientDraft) => {
 
 export const sendClientDraft = async (
   draft: OutboundClientDraft,
-): Promise<AppMessage> => {
+): Promise<SendClientResult> => {
+  requireClientMessageId(draft.clientMessageId);
+
   if (isFieldRole(await loadSession())) {
     if (draft.mediaType || draft.mediaUrl) {
       throw new Error(
         "Por ahora el chat de campo solo admite texto. Envía el adjunto por otro canal o contacta a oficina.",
       );
     }
-    return sendClientText(draft.content);
+    return sendClientText(draft.content, draft.clientMessageId);
   }
 
   if (draft.mediaType === "location") {
-    return sendClientText(locationContent(draft));
+    return sendClientText(locationContent(draft), draft.clientMessageId);
   }
   if (draft.mediaUrl && draft.mediaType) {
     return sendClientMedia({
@@ -126,11 +169,9 @@ export const sendClientDraft = async (
       mediaType: draft.mediaType,
       mimeType: draft.mimeType ?? "application/octet-stream",
       fileName: draft.fileName ?? `adjunto-${Date.now()}`,
+      clientMessageId: draft.clientMessageId,
       caption: draft.caption ?? undefined,
     });
   }
-  return sendClientText(draft.content);
+  return sendClientText(draft.content, draft.clientMessageId);
 };
-
-export const retryFailedDraft = async (draft: OutboundClientDraft) =>
-  sendClientDraft(draft);

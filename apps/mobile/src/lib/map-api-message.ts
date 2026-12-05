@@ -54,6 +54,7 @@ export const mapApiMessage = (row: ApiMessage): AppMessage => ({
   sentBy: row.sent_by,
   status: mapStatus(row.status),
   createdAt: row.created_at,
+  clientMessageId: row.client_message_id ?? null,
   mediaType: row.media_type,
   mediaUrl: row.media_url,
   mimeType: row.mime_type,
@@ -102,6 +103,7 @@ export const coerceApiMessage = (row: unknown): ApiMessage | null => {
     sent_by: asString(data.sent_by),
     status: asString(data.status) ?? "sent",
     created_at: asString(data.created_at) ?? new Date().toISOString(),
+    client_message_id: asString(data.client_message_id),
     media_url: asString(data.media_url),
     media_type:
       data.media_type === "audio" ||

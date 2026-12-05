@@ -63,12 +63,18 @@ export const isTimeoutFailure = (error: unknown) => {
   if (error.name === "TimeoutError" || error.name === "AbortError") {
     return true;
   }
+  const code =
+    "code" in error && typeof error.code === "string" ? error.code : undefined;
+  if (code === API_ERROR_CODES.TIMEOUT) {
+    return true;
+  }
   const message = error.message.toLowerCase();
   return (
     message === "aborted" ||
     message.includes("timed out") ||
     message.includes("timeout") ||
-    message === "tardó demasiado"
+    message === "tardó demasiado" ||
+    message.includes("no respondió a tiempo")
   );
 };
 

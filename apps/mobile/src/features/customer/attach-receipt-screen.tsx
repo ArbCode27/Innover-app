@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useAuthSession } from "@/features/auth/auth-session";
 import { sendClientDraft } from "@/features/chat/app-chat-gateway";
+import { createClientMessageId } from "@/features/chat/client-message-id";
 import {
   PaymentBottomBar,
   PaymentStepHeader,
@@ -64,14 +65,16 @@ export const AttachReceiptScreen = () => {
       if (!picked) {
         throw new Error("Adjunta la imagen del comprobante para continuar.");
       }
-      return sendClientDraft({
+      const result = await sendClientDraft({
         content: "Comprobante de pago",
+        clientMessageId: createClientMessageId(),
         mediaType: "image",
         mediaUrl: picked.uri,
         mimeType: picked.mimeType,
         fileName: `comprobante-${Date.now()}.jpg`,
         caption: "Comprobante de pago",
       });
+      return result.message;
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["chat-snapshot"] });

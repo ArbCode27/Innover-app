@@ -7,7 +7,7 @@
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
     "splash": {
-      "image": "./assets/innover-mark.png",
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#030816"
     },
@@ -86,18 +86,22 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#030816",
-          "image": "./assets/innover-mark.png",
-          "imageWidth": 168,
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120,
           "resizeMode": "contain",
+          "enableFullScreenImage_legacy": true,
           "ios": {
-            "imageWidth": 168
+            "image": "./assets/splash.png",
+            "resizeMode": "cover"
           },
           "android": {
-            "imageWidth": 160
+            "image": "./assets/splash-icon.png",
+            "imageWidth": 120,
+            "resizeMode": "contain"
           },
           "dark": {
             "backgroundColor": "#030816",
-            "image": "./assets/innover-mark.png"
+            "image": "./assets/splash-icon.png"
           }
         }
       ]

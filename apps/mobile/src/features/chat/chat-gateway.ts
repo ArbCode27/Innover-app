@@ -83,8 +83,9 @@ export const sendClientDraft = async (
     content: draft.content,
     senderType: "client",
     sentBy: null,
-    status: "sent",
+    status: "delivered",
     createdAt: new Date().toISOString(),
+    clientMessageId: draft.clientMessageId,
     mediaType: draft.mediaType ?? null,
     mediaUrl: draft.mediaUrl ?? null,
     mimeType: draft.mimeType ?? null,
@@ -110,7 +111,10 @@ export const sendClientDraft = async (
 };
 
 export const sendClientMessage = async (content: string) =>
-  sendClientDraft({ content });
+  sendClientDraft({
+    content,
+    clientMessageId: `mock-${Date.now().toString(36)}`,
+  });
 
 export const retryFailedDraft = async (draft: OutboundClientDraft) =>
   sendClientDraft(draft);

@@ -3,7 +3,14 @@ import { Text } from "@/components/ui/text";
 import { AudioMessagePlayer } from "@/features/chat/audio-message-player";
 import { cn } from "@/lib/utils";
 import type { AppMessage } from "@/types/domain";
-import { Check, Clock, FileText, Film, MapPin, TriangleAlert } from "lucide-react-native";
+import {
+  Check,
+  CheckCheck,
+  FileText,
+  Film,
+  MapPin,
+  TriangleAlert,
+} from "lucide-react-native";
 import * as React from "react";
 import { Image, Linking, Pressable, View } from "react-native";
 
@@ -49,12 +56,14 @@ type MessageBubbleProps = {
   message: AppMessage;
   showAuthor: boolean;
   isLastInGroup: boolean;
+  onRetry?: (message: AppMessage) => void;
 };
 
 export const MessageBubble = React.memo(function MessageBubble({
   message,
   showAuthor,
   isLastInGroup,
+  onRetry,
 }: MessageBubbleProps) {
   const isMine = message.type === "in";
   const author = incomingAuthor(message);
@@ -105,46 +114,49 @@ export const MessageBubble = React.memo(function MessageBubble({
         )}
       >
         {message.mediaType === "image" && message.mediaUrl ? (
-          <Image
-            source={{ uri: message.mediaUrl }}
-            className="h-44 w-56 rounded-xl"
-            accessibilityLabel="Imagen enviada"
-            resizeMode="cover"
-          />
-        ) : null}
-        {message.mediaType === "audio" && message.mediaUrl ? (
-          <AudioMessagePlayer uri={message.mediaUrl} mine={isMine} />
+          <Pressable
+            onPress={handleOpenMedia}
+            accessibilityRole="imagebutton"
+            accessibilityLabel="Abrir imagen"
+          >
+            <Image
+              source={{ uri: message.mediaUrl }}
+              className="h-44 w-full rounded-xl"
+              resizeMode="cover"
+            />
+          </Pressable>
         ) : null}
         {message.mediaType === "video" && message.mediaUrl ? (
           <Pressable
             onPress={handleOpenMedia}
             accessibilityRole="button"
-            accessibilityLabel="Reproducir video"
+            accessibilityLabel="Abrir video"
             className="min-w-[200px] overflow-hidden rounded-xl bg-background"
           >
             <View className="h-28 items-center justify-center bg-primary/10">
               <Icon as={Film} size={28} className="text-primary" />
             </View>
-            <View className="px-3 py-2">
+            <View className="gap-0.5 px-3 py-2">
               <Text className="text-sm font-semibold text-foreground">
                 Video
               </Text>
               <Text className="text-xs text-muted-foreground">
-                Toca para reproducir
+                Toca para abrir
               </Text>
             </View>
           </Pressable>
+        ) : null}
+        {message.mediaType === "audio" && message.mediaUrl ? (
+          <AudioMessagePlayer uri={message.mediaUrl} />
         ) : null}
         {message.mediaType === "document" && message.mediaUrl ? (
           <Pressable
             onPress={handleOpenMedia}
             accessibilityRole="button"
-            accessibilityLabel="Abrir documento"
-            className="min-w-[200px] flex-row items-center gap-3 overflow-hidden rounded-xl bg-background px-3 py-3"
+            accessibilityLabel="Abrir archivo"
+            className="min-w-[200px] flex-row items-center gap-3 rounded-xl bg-background px-3 py-2"
           >
-            <View className="size-11 items-center justify-center rounded-full bg-primary/10">
-              <Icon as={FileText} size={20} className="text-primary" />
-            </View>
+            <Icon as={FileText} size={22} className="text-primary" />
             <View className="flex-1">
               <Text className="text-sm font-semibold text-foreground">
                 Archivo
@@ -179,13 +191,23 @@ export const MessageBubble = React.memo(function MessageBubble({
           <Text className="text-[15px] leading-5 text-foreground">{body}</Text>
         ) : null}
         <View className="flex-row items-center justify-end gap-1 pt-0.5">
-          {message.status === "pending" ? (
-            <Icon as={Clock} size={12} className="text-muted-foreground" />
-          ) : null}
           {message.status === "failed" ? (
-            <View className="flex-row items-center gap-1">
+            <View className="flex-row items-center gap-1.5">
               <Icon as={TriangleAlert} size={12} className="text-destructive" />
               <Text className="text-xs text-destructive">No se envió</Text>
+              {onRetry && message.clientMessageId ? (
+                <Pressable
+                  onPress={() => onRetry(message)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Reenviar"
+                  hitSlop={8}
+                  className="min-h-11 justify-center px-1"
+                >
+                  <Text className="text-xs font-semibold text-primary">
+                    Reenviar
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
           {message.createdAt ? (
@@ -193,11 +215,14 @@ export const MessageBubble = React.memo(function MessageBubble({
               {formatMessageTime(message.createdAt)}
             </Text>
           ) : null}
+          {isMine && message.status === "pending" ? (
+            <Icon as={Check} size={12} className="text-muted-foreground" />
+          ) : null}
           {isMine &&
           (message.status === "sent" ||
             message.status === "delivered" ||
             message.status === "read") ? (
-            <Icon as={Check} size={12} className="text-primary" />
+            <Icon as={CheckCheck} size={12} className="text-primary" />
           ) : null}
         </View>
       </View>

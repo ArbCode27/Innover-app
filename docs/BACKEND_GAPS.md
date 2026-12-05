@@ -23,20 +23,22 @@ para saldo Wispro, contratos, `crm_payments` y FAQ. No se fingen 200 de
 - **App:** `src/lib/api-client.ts` pega a esas rutas. Errores `{ error, code }`.
   `SESSION_EXPIRED` / 401 cierran sesión (salvo `WRONG_PASSWORD` e
   `INVALID_SECRET` en login). Fallo de transporte: «Sin conexión» (`NETWORK`).
-  Abort por tiempo de espera del cliente (~12 s): «Tardó demasiado»
-  (`TIMEOUT`) — no implica que el dispositivo esté offline. No se reintenta
-  automáticamente un timeout (evita skeletons de ~30 s). Prefetch + caché
-  persistida (AsyncStorage) para `billing`/`contracts`/`tickets`/`payments`.
-- **Latencia (pendiente backend):** si `GET /api/app/tickets|contracts|billing`
-  sincroniza Wispro/SAE en cada request o arranca frío en Vercel y supera
-  ~12 s, la app aborta con `TIMEOUT`. Ideal: responder DTO/caché CRM en
-  p95 &lt; 2–3 s; refrescar proveedores externos solo con `?refresh=1`.
+  Abort por tiempo de espera del cliente (~20 s texto / ~60 s multipart):
+  «Tardó demasiado» (`TIMEOUT`) — solo del AbortSignal del cliente, no del API.
+  Chat: cada envío lleva `client_message_id` (UUID); cola local AsyncStorage;
+  Reenviar reutiliza el mismo id; `duplicate:true` / mismo `message.id` →
+  delivered sin segunda burbuja. Tras timeout se hace catch-up por
+  `client_message_id`; si no está en CRM la burbuja queda `failed` + Reenviar.
+  Prefetch + caché persistida (AsyncStorage) para
+  `billing`/`contracts`/`tickets`/`payments`. Composer limpia al enviar.
+- **Latencia (pendiente backend):** lecturas `tickets|contracts|billing` siguen
+  con tope ~12 s. Ideal p95 &lt; 2–3 s; POST mensajes no debe esperar a Nova;
+  refrescar proveedores externos solo con `?refresh=1`.
 - **Realtime:** cliente Supabase con `login.realtime` (`setAuth(access_token)`,
   `persistSession: false`). Canal `app:{conversationId}:{channelKey}`. Catch-up
-  `GET /messages?after_id=` (o `/technician/messages`) al foreground y
-  `CHANNEL_ERROR`. Si `realtime` es null o 503, el chat hace polling REST
-  cada 15 s mientras está abierto. Al volver a foreground se renueva el JWT
-  si faltan < 10 min y se resubscribe si el canal murió.
+  `GET /messages?after_id=` al enfocar el chat, foreground y `CHANNEL_ERROR`.
+  Si Realtime cae, poll REST cada 3 s mientras el chat está abierto. Al volver
+  a foreground se renueva el JWT si faltan &lt; 10 min y se resubscribe.
 - **Campo (technician/supervisor):** login deja `conversation`/`realtime`
   null; el primer `GET /api/app/technician/messages` (o
   `GET /api/app/realtime-token`) crea el hilo `technician_app` y persiste

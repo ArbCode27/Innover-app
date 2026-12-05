@@ -158,6 +158,8 @@ export type AppMessage = {
   sentBy: string | null;
   status: "pending" | "sent" | "delivered" | "read" | "failed";
   createdAt: string;
+  /** Idempotencia app↔CRM (`client_message_id`). */
+  clientMessageId?: string | null;
   mediaType?: MessageMediaType | null;
   mediaUrl?: string | null;
   mimeType?: string | null;
@@ -170,6 +172,8 @@ export type AppMessage = {
 
 export type OutboundClientDraft = {
   content: string;
+  /** Obligatorio en cada POST; Reenviar reutiliza el mismo. */
+  clientMessageId: string;
   mediaType?: MessageMediaType | null;
   mediaUrl?: string | null;
   mimeType?: string | null;
