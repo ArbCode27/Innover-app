@@ -25,6 +25,11 @@ import {
 } from "@/features/customer/account-quote-gateway";
 import { fetchHomeFaqPreview } from "@/features/customer/faq-gateway";
 import {
+  CUSTOMER_HOME_QUERY_KEY,
+  fetchHomeBootstrap,
+} from "@/features/customer/home-gateway";
+import { prefetchPayWizard } from "@/features/customer/pay-bootstrap-gateway";
+import {
   chromeForSeverity,
   resolveHomeLinkState,
   SIMULATOR_LABEL,
@@ -44,13 +49,14 @@ import {
   customerOpenTicketQueryKey,
   customerTicketsQueryKey,
 } from "@/features/chat/chat-cache";
-import { fetchCustomerOpenTicket } from "@/features/customer/ticket-gateway";
+import { fetchCustomerTicket } from "@/features/customer/ticket-gateway";
+import { TicketStageStepper } from "@/features/customer/ticket-stage-stepper";
 import { organizationLegalDisplayName } from "@/lib/map-api-organization";
 import { noticeFromUnknown } from "@/lib/user-notice";
 import { cn } from "@/lib/utils";
 import { displayTicketStatus } from "@/features/customer/ticket-status-badge";
 import { formatTicketWindowBreakdown } from "@/features/customer/format-window";
-import type { AppCaso } from "@/types/domain";
+import type { AccountQuote, AppCaso, HomeBootstrap } from "@/types/domain";
 import {
   useNavigation,
   type CompositeNavigationProp,
@@ -188,25 +194,50 @@ export const CustomerHomeScreen = () => {
     React.useState(false);
   const [isPullRefreshing, setIsPullRefreshing] = React.useState(false);
 
-  const quoteQuery = useQuery({
-    queryKey: ["account-quote"],
-    queryFn: () => fetchAccountQuote(),
-    initialData: () => initialQuoteFromClientSession(session?.client),
-  });
-
-  const ticketQuery = useQuery({
-    queryKey: customerOpenTicketQueryKey(profile?.userId),
-    queryFn: fetchCustomerOpenTicket,
+  const homeQuery = useQuery({
+    queryKey: CUSTOMER_HOME_QUERY_KEY,
+    queryFn: async () => {
+      const bootstrap = await fetchHomeBootstrap();
+      queryClient.setQueryData(["account-quote"], bootstrap.quote);
+      if (profile?.userId) {
+        queryClient.setQueryData(
+          customerOpenTicketQueryKey(profile.userId),
+          bootstrap.activeTicket,
+        );
+      }
+      return bootstrap;
+    },
     enabled: Boolean(profile),
+    // Semilla de sesión/caché: pintar ya y revalidar en background.
+    initialDataUpdatedAt: 0,
     initialData: () => {
-      const cached = queryClient.getQueryData<AppCaso[]>(
-        customerTicketsQueryKey(profile?.userId),
-      );
-      return (
-        cached?.find(
-          (item) => item.status === "open" || item.status === "scheduled",
-        ) ?? undefined
-      );
+      const quoteFromSession = initialQuoteFromClientSession(session?.client);
+      const quote =
+        queryClient.getQueryData<AccountQuote>(["account-quote"]) ??
+        quoteFromSession;
+      const openTicket =
+        queryClient.getQueryData<AppCaso | null>(
+          customerOpenTicketQueryKey(profile?.userId),
+        ) ??
+        queryClient
+          .getQueryData<AppCaso[]>(customerTicketsQueryKey(profile?.userId))
+          ?.find(
+            (item) => item.status === "open" || item.status === "scheduled",
+          ) ??
+        null;
+      if (!quote) {
+        return undefined;
+      }
+      return {
+        quote,
+        activeTicket: openTicket,
+        connection: {
+          status: quote.serviceSuspended ? "suspended" : "active",
+          label: quote.serviceSuspended
+            ? "Servicio suspendido"
+            : "Fibra óptica activa",
+        },
+      } satisfies HomeBootstrap;
     },
   });
 
@@ -215,14 +246,19 @@ export const CustomerHomeScreen = () => {
     queryFn: fetchHomeFaqPreview,
   });
 
+  const handleOpenPay = React.useCallback(() => {
+    prefetchPayWizard(queryClient, homeQuery.data?.quote);
+    navigation.navigate("Facturación");
+  }, [homeQuery.data?.quote, navigation, queryClient]);
+
   const handleRefresh = () => {
     setIsPullRefreshing(true);
     void Promise.all([
+      homeQuery.refetch(),
       queryClient.fetchQuery({
         queryKey: ["account-quote"],
         queryFn: () => fetchAccountQuote({ refresh: true }),
       }),
-      ticketQuery.refetch(),
     ]).finally(() => {
       setIsPullRefreshing(false);
     });
@@ -253,11 +289,17 @@ export const CustomerHomeScreen = () => {
     }
   };
 
-  const quote = quoteQuery.data;
-  const openTicket = ticketQuery.data ?? null;
+  const quote = homeQuery.data?.quote;
+  const openTicket = homeQuery.data?.activeTicket ?? null;
+  const connectionLabel = homeQuery.data?.connection.label;
   const openTicketWindow = openTicket
     ? formatTicketWindowBreakdown(openTicket.windowStart, openTicket.windowEnd)
     : null;
+  const openTicketWindowLabel =
+    openTicket?.windowLabel?.trim() ||
+    (openTicketWindow
+      ? `${openTicketWindow.dateLabel} · ${openTicketWindow.hoursLabel}`
+      : null);
   const linkState = resolveHomeLinkState(
     activeNotice?.kind,
     Boolean(quote?.serviceSuspended),
@@ -365,7 +407,7 @@ export const CustomerHomeScreen = () => {
               <MetricCard
                 className="flex-1"
                 label="Estado"
-                value={linkChrome.label}
+                value={connectionLabel ?? linkChrome.label}
                 hint="Conexión"
                 accentClass="bg-emerald-500"
               />
@@ -393,22 +435,22 @@ export const CustomerHomeScreen = () => {
       </View>
 
       <ScreenState
-        isLoading={quoteQuery.isPending && !quoteQuery.data}
+        isLoading={homeQuery.isPending && !homeQuery.data}
         errorNotice={
-          quoteQuery.isError && !quoteQuery.data
+          homeQuery.isError && !homeQuery.data
             ? noticeFromUnknown(
-                quoteQuery.error,
+                homeQuery.error,
                 "No se pudo cargar tu cuenta",
               )
             : null
         }
         onRetry={handleRefresh}>
-        {quoteQuery.isError && quoteQuery.data ? (
+        {homeQuery.isError && homeQuery.data ? (
           <Alert icon={Info} className="border-destructive/40 bg-destructive/5">
             <AlertTitle className="text-xs font-bold">
               {
                 noticeFromUnknown(
-                  quoteQuery.error,
+                  homeQuery.error,
                   "No se pudo actualizar tu cuenta",
                 ).title
               }
@@ -505,7 +547,7 @@ export const CustomerHomeScreen = () => {
                   icon={CreditCard}
                   label="Pagar"
                   tone="primary"
-                  onPress={() => navigation.navigate("Facturación")}
+                  onPress={handleOpenPay}
                 />
                 <QuickAction
                   icon={AlertTriangle}
@@ -601,7 +643,7 @@ export const CustomerHomeScreen = () => {
                     </Text>
                     <Button
                       className="mt-1 h-12 min-h-12 w-full flex-row items-center justify-center gap-2 rounded-2xl bg-destructive"
-                      onPress={() => navigation.navigate("Facturación")}
+                      onPress={handleOpenPay}
                       accessibilityLabel="Reportar pago para reconectar">
                       <Icon
                         as={CreditCard}
@@ -662,26 +704,40 @@ export const CustomerHomeScreen = () => {
             {openTicket ? (
               <Card className="border-border/60 bg-card py-0 shadow-md shadow-black/5">
                 <CardHeader className="gap-1.5 pt-5">
-                  <View className="flex-row items-center gap-2">
-                    <View className="size-10 items-center justify-center rounded-full bg-primary/10">
-                      <Icon as={Ticket} size={16} className="text-primary" />
+                  <View className="flex-row items-center justify-between gap-2">
+                    <View className="flex-row items-center gap-2 flex-1">
+                      <View className="size-10 items-center justify-center rounded-full bg-primary/10">
+                        <Icon as={Ticket} size={16} className="text-primary" />
+                      </View>
+                      <View className="min-w-0 flex-1 gap-0.5">
+                        <CardTitle className="text-base font-bold" numberOfLines={1}>
+                          {openTicket.wisproPublicId != null
+                            ? `Visita #${openTicket.wisproPublicId}`
+                            : "Visita técnica"}
+                        </CardTitle>
+                        <CardDescription numberOfLines={1}>
+                          {openTicket.stageLabel ||
+                            displayTicketStatus(
+                              openTicket.status,
+                              openTicket.statusLabel,
+                            )}
+                        </CardDescription>
+                      </View>
                     </View>
-                    <CardTitle className="text-base font-bold">
-                      Visita técnica programada
-                    </CardTitle>
                   </View>
-                  <CardDescription>
-                    {displayTicketStatus(
-                      openTicket.status,
-                      openTicket.statusLabel,
-                    )}
-                  </CardDescription>
+                  {openTicket.title ? (
+                    <Text className="text-sm font-semibold text-foreground" numberOfLines={2}>
+                      {openTicket.title}
+                    </Text>
+                  ) : null}
                 </CardHeader>
                 <CardContent className="gap-3 pb-5">
+                  {openTicket.stages && openTicket.stages.length > 0 ? (
+                    <TicketStageStepper stages={openTicket.stages} />
+                  ) : null}
                   <Text className="text-xs text-muted-foreground">
-                    {openTicketWindow
-                      ? `${openTicketWindow.dateLabel} · ${openTicketWindow.hoursLabel}`
-                      : "Horario por confirmar cuando el CRM agende la visita."}
+                    {openTicketWindowLabel ??
+                      "Horario por confirmar cuando el CRM agende la visita."}
                   </Text>
                   {openTicket.employeeName ? (
                     <Text className="text-xs text-muted-foreground">
@@ -691,11 +747,19 @@ export const CustomerHomeScreen = () => {
                   <Button
                     variant="outline"
                     className="h-11 min-h-11 w-full flex-row items-center justify-center gap-2 rounded-2xl"
-                    onPress={() => navigation.navigate("Mi ticket")}
-                    accessibilityLabel="Ver seguimiento del ticket">
+                    onPress={() => {
+                      void queryClient.prefetchQuery({
+                        queryKey: ["customer-ticket", openTicket.id],
+                        queryFn: () => fetchCustomerTicket(openTicket.id),
+                      });
+                      navigation.navigate("Mi ticket");
+                    }}
+                    accessibilityLabel={
+                      openTicket.ctaLabel?.trim() || "Ver seguimiento del ticket"
+                    }>
                     <Icon as={Ticket} size={15} className="text-primary" />
                     <Text className="text-xs font-bold text-primary">
-                      Ver seguimiento
+                      {openTicket.ctaLabel?.trim() || "Ver seguimiento"}
                     </Text>
                     <Icon as={ArrowRight} size={15} className="text-primary" />
                   </Button>
@@ -781,7 +845,7 @@ export const CustomerHomeScreen = () => {
 
                 <Button
                   className="h-12 min-h-12 w-full flex-row items-center justify-center gap-2 rounded-2xl bg-primary shadow-md shadow-primary/25"
-                  onPress={() => navigation.navigate("Facturación")}
+                  onPress={handleOpenPay}
                   accessibilityLabel="Pagar servicio o enviar comprobante">
                   <Icon
                     as={CreditCard}

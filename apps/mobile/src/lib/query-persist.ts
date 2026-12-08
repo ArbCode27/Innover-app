@@ -6,13 +6,16 @@ const PERSIST_KEY = "innover-query-cache-v1";
 
 /** Solo queries de lectura del cliente / cotización — no drafts ni realtime volátil. */
 const PERSISTABLE_ROOT_KEYS = new Set([
+  "customer-home",
   "account-quote",
   "contract-snapshot",
   "customer-tickets",
   "customer-open-ticket",
+  "customer-ticket",
   "customer-payments",
   "customer-faq",
   "customer-faq-preview",
+  "pay-bootstrap",
   "payment-instructions",
   "payment-method-options",
 ]);

@@ -18,6 +18,7 @@ import {
   fetchAccountQuote,
   initialQuoteFromClientSession,
 } from "@/features/customer/account-quote-gateway";
+import { prefetchPayWizard } from "@/features/customer/pay-bootstrap-gateway";
 import { hasPendingDebt } from "@/features/customer/payment-instructions-gateway";
 import {
   fetchCustomerPayments,
@@ -66,6 +67,7 @@ export const CustomerBillingScreen = () => {
   const debtUsdLabel = quote?.debtUsdFormatted ?? "—";
 
   const handlePay = () => {
+    prefetchPayWizard(queryClient, quote);
     navigation.navigate("MetodoPago");
   };
 

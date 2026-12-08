@@ -5,11 +5,16 @@ import { ScreenState } from "@/components/screen-state";
 import { useAuthSession } from "@/features/auth/auth-session";
 import { fetchConversationSnapshot } from "@/features/chat/app-chat-gateway";
 import { catchUpChannel } from "@/features/chat/catch-up";
-import { CHAT_QUERY_KEY } from "@/features/chat/chat-cache";
+import {
+  CHAT_QUERY_KEY,
+  lastPersistedMessageId,
+  mergeChatSnapshot,
+} from "@/features/chat/chat-cache";
 import {
   connectionStatusLabel,
   useChannelLiveStore,
 } from "@/features/chat/channel-live-store";
+import type { ChatSnapshot } from "@/types/app-channel";
 import { useChatFocusStore } from "@/features/chat/chat-focus-store";
 import { ChatComposer } from "@/features/chat/chat-composer";
 import { HumanModeNotice } from "@/features/chat/human-mode-notice";
@@ -219,7 +224,17 @@ export const ChatScreen = () => {
 
   const snapshotQuery = useQuery({
     queryKey: CHAT_QUERY_KEY,
-    queryFn: () => fetchConversationSnapshot(),
+    queryFn: async () => {
+      // Poll / refetch solo pide delta (`after_id`); el GET inicial trae el hilo.
+      const current = queryClient.getQueryData<ChatSnapshot>(CHAT_QUERY_KEY);
+      const afterId = current
+        ? lastPersistedMessageId(current.messages)
+        : 0;
+      const snapshot = await fetchConversationSnapshot(
+        afterId > 0 ? afterId : undefined,
+      );
+      return mergeChatSnapshot(current, snapshot, { replace: afterId <= 0 });
+    },
     enabled: Boolean(session),
     staleTime: isLive ? 60_000 : 2_000,
     refetchOnMount: false,

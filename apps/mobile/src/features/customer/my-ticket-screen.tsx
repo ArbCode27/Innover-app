@@ -25,10 +25,12 @@ import {
   fetchCustomerTicket,
   fetchCustomerTickets,
 } from "@/features/customer/ticket-gateway";
+import { TicketStageStepper } from "@/features/customer/ticket-stage-stepper";
 import { organizationDisplayName } from "@/lib/map-api-organization";
 import { noticeFromUnknown } from "@/lib/user-notice";
 import { displayTicketStatus } from "@/features/customer/ticket-status-badge";
 import type { AppCaso } from "@/types/domain";
+import { TimeoutError } from "@/lib/api-client";
 import { useNavigation } from "@react-navigation/native";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -76,12 +78,17 @@ export const CustomerMyTicketScreen = () => {
     queryFn: () => fetchCustomerTicket(listedTicket?.id ?? ""),
     enabled: Boolean(listedTicket?.id),
     initialData: () => listedTicket ?? undefined,
+    // Soft refresh: no tumbar la UI si el detalle tarda o hace timeout.
+    placeholderData: (previous) => previous ?? listedTicket ?? undefined,
   });
 
   const ticket = detailQuery.data ?? listedTicket;
   const [isPullRefreshing, setIsPullRefreshing] = React.useState(false);
   const closedAtLabel = ticket ? formatTicketInstant(ticket.closedAt) : null;
-  const detailFailed = detailQuery.isError && Boolean(listedTicket);
+  const detailFailed =
+    detailQuery.isError && Boolean(listedTicket) && Boolean(ticket);
+  const detailTimedOut =
+    detailFailed && detailQuery.error instanceof TimeoutError;
   const hasTicketList = tickets.length > 0 || Boolean(ticket);
   const showBlockingLoad = ticketQuery.isPending && !hasTicketList;
   const showBlockingError = ticketQuery.isError && !hasTicketList;
@@ -97,6 +104,11 @@ export const CustomerMyTicketScreen = () => {
   const windowBreakdown = ticket
     ? formatTicketWindowBreakdown(ticket.windowStart, ticket.windowEnd)
     : null;
+  const windowLabel =
+    ticket?.windowLabel?.trim() ||
+    (windowBreakdown
+      ? `${windowBreakdown.dateLabel} · ${windowBreakdown.hoursLabel}`
+      : null);
 
   const ticketNumber = (item: AppCaso) =>
     item.wisproPublicId != null ? `#${item.wisproPublicId}` : "Visita técnica";
@@ -218,13 +230,17 @@ export const CustomerMyTicketScreen = () => {
             {detailFailed ? (
               <Alert icon={ShieldCheck} className="border-destructive/40 bg-destructive/5">
                 <AlertTitle className="text-xs font-bold">
-                  No se pudo actualizar el detalle
+                  {detailTimedOut
+                    ? "Seguimos con la última información"
+                    : "No se pudo actualizar el detalle"}
                 </AlertTitle>
                 <AlertDescription className="text-[11px] leading-relaxed text-muted-foreground">
-                  {noticeFromUnknown(
-                    detailQuery.error,
-                    "No se pudo cargar esta visita",
-                  ).description}{" "}
+                  {detailTimedOut
+                    ? "La actualización tardó demasiado. Mostramos el último estado conocido."
+                    : noticeFromUnknown(
+                        detailQuery.error,
+                        "No se pudo cargar esta visita",
+                      ).description}{" "}
                   Toca actualizar para intentarlo de nuevo.
                 </AlertDescription>
               </Alert>
@@ -325,8 +341,12 @@ export const CustomerMyTicketScreen = () => {
                     Estado de la visita
                   </Text>
                   <Text className="text-sm font-bold text-foreground">
-                    {displayTicketStatus(ticket.status, ticket.statusLabel)}
+                    {ticket.stageLabel ||
+                      displayTicketStatus(ticket.status, ticket.statusLabel)}
                   </Text>
+                  {ticket.stages && ticket.stages.length > 0 ? (
+                    <TicketStageStepper stages={ticket.stages} className="mt-1" />
+                  ) : null}
                   <Text className="text-xs leading-relaxed text-muted-foreground">
                     {statusCopy(ticket)}
                   </Text>
@@ -364,7 +384,9 @@ export const CustomerMyTicketScreen = () => {
                           Fecha estimada
                         </Text>
                         <Text className="text-sm font-black text-foreground">
-                          {windowBreakdown?.dateLabel ?? "Fecha por confirmar"}
+                          {windowBreakdown?.dateLabel ??
+                            windowLabel ??
+                            "Fecha por confirmar"}
                         </Text>
                       </View>
                     </View>
@@ -378,7 +400,10 @@ export const CustomerMyTicketScreen = () => {
                           Rango de horario de atención
                         </Text>
                         <Text className="text-sm font-black text-foreground">
-                          {windowBreakdown?.hoursLabel ?? "Pendiente por definir"}
+                          {windowBreakdown?.hoursLabel ??
+                            (windowLabel && !windowBreakdown
+                              ? windowLabel
+                              : "Pendiente por definir")}
                         </Text>
                       </View>
                     </View>

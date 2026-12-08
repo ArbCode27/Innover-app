@@ -37,7 +37,7 @@ export const paymentStatusLabel = (quote: AccountQuote) => {
   return "Al día";
 };
 
-const amountLineFor = (
+export const amountLineForMethod = (
   quote: AccountQuote,
   methodKey: PaymentMethodId,
   currency: string | null,
@@ -52,7 +52,7 @@ const amountLineFor = (
   return usd;
 };
 
-const confirmAmountFor = (
+export const confirmAmountForMethod = (
   quote: AccountQuote,
   methodKey: PaymentMethodId,
   currency: string | null,
@@ -63,7 +63,7 @@ const confirmAmountFor = (
   return quote.debtBsFormatted ?? quote.debtUsdFormatted ?? "$0,00";
 };
 
-const formatUpdatedAtLabel = (iso: string | null) => {
+export const formatPaymentUpdatedAtLabel = (iso: string | null) => {
   if (!iso) return "Actualizado por tu proveedor";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "Actualizado por tu proveedor";
@@ -98,7 +98,7 @@ const resolveSource = (
   return "manual";
 };
 
-const toMethodOption = (
+export const toPaymentMethodOption = (
   method: ApiPaymentInstructionMethod,
 ): PaymentMethodOption | null => {
   const optionId = String(method.id || "").trim();
@@ -118,7 +118,7 @@ export const fetchPaymentMethodOptions = async (): Promise<
 > => {
   const payload = await apiClient.getPaymentInstructions();
   return (payload.methods || [])
-    .map(toMethodOption)
+    .map(toPaymentMethodOption)
     .filter((item): item is PaymentMethodOption => Boolean(item));
 };
 
@@ -149,7 +149,7 @@ export const fetchPaymentInstructions = async (
   }
 
   const currency = method.currency?.trim() || null;
-  const amountLine = amountLineFor(quote, methodKey, currency);
+  const amountLine = amountLineForMethod(quote, methodKey, currency);
   const serverFields = (method.fields || [])
     .map((field) => ({
       label: String(field.label || "").trim(),
@@ -169,9 +169,9 @@ export const fetchPaymentInstructions = async (
     methodKey,
     methodTitle: String(method.title || "").trim() || methodKey,
     bankName: method.bank_name?.trim() || "",
-    confirmAmountLabel: confirmAmountFor(quote, methodKey, currency),
+    confirmAmountLabel: confirmAmountForMethod(quote, methodKey, currency),
     amountLine,
     fields,
-    updatedAtLabel: formatUpdatedAtLabel(method.updated_at),
+    updatedAtLabel: formatPaymentUpdatedAtLabel(method.updated_at),
   };
 };

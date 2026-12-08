@@ -184,6 +184,20 @@ export type OutboundClientDraft = {
   locationName?: string | null;
 };
 
+export type TicketStageKey =
+  | "reported"
+  | "assigned"
+  | "scheduled"
+  | "visit"
+  | "done";
+
+export type TicketStage = {
+  key: TicketStageKey | string;
+  label: string;
+  reached: boolean;
+  current: boolean;
+};
+
 export type AppCaso = {
   id: string;
   wisproIssueId: string | null;
@@ -200,6 +214,7 @@ export type AppCaso = {
   addressText: string | null;
   windowStart: string | null;
   windowEnd: string | null;
+  windowLabel?: string | null;
   facadeMediaUrl: string | null;
   resolutionObservation: string | null;
   employeeId: string | null;
@@ -210,6 +225,30 @@ export type AppCaso = {
   kindLabel?: string | null;
   statusLabel?: string | null;
   priorityLabel?: string | null;
+  stage?: TicketStageKey | string | null;
+  stageLabel?: string | null;
+  stageIndex?: number | null;
+  stageTotal?: number | null;
+  stages?: TicketStage[] | null;
+  ctaLabel?: string | null;
+};
+
+export type HomeConnection = {
+  status: "active" | "suspended" | string;
+  label: string;
+};
+
+export type HomeBootstrap = {
+  quote: AccountQuote;
+  activeTicket: AppCaso | null;
+  connection: HomeConnection;
+};
+
+export type PayBootstrap = {
+  quote: AccountQuote;
+  methods: PaymentMethodOption[];
+  /** Métodos crudos para armar instrucciones sin un segundo GET. */
+  instructionMethods: import("@/types/app-channel").ApiPaymentInstructionMethod[];
 };
 
 export type TeamTicketFilter = "pending" | "done" | "today";

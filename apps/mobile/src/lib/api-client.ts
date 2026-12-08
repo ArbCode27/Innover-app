@@ -32,7 +32,9 @@ import type {
   ApiContractsResponse,
   ApiConversation,
   ApiErrorBody,
+  ApiHomeResponse,
   ApiMeResponse,
+  ApiPayBootstrapResponse,
   ApiPaymentInstructionsResponse,
   ApiPaymentsResponse,
   ApiRealtimePayload,
@@ -567,6 +569,29 @@ export class ApiClient {
       headers,
     });
     return handleResponse<ApiMeResponse>(response);
+  };
+
+  /** Bootstrap lean de Inicio (saldo + ticket activo + conexión). */
+  getHome = async (): Promise<ApiHomeResponse> => {
+    const headers = await authorizedHeaders();
+    const response = await request(`${API_BASE_URL}/api/app/home`, {
+      method: "GET",
+      headers,
+    });
+    return handleResponse<ApiHomeResponse>(response);
+  };
+
+  /**
+   * Destino + monto + métodos para el wizard de pago.
+   * Snapshot local; no bloquea en Wispro/SAE.
+   */
+  getPayBootstrap = async (): Promise<ApiPayBootstrapResponse> => {
+    const headers = await authorizedHeaders();
+    const response = await request(`${API_BASE_URL}/api/app/pay-bootstrap`, {
+      method: "GET",
+      headers,
+    });
+    return handleResponse<ApiPayBootstrapResponse>(response);
   };
 
   getBilling = async (options?: {

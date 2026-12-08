@@ -1,4 +1,5 @@
 import type { BillingStackParamList } from "@/app/navigation-types";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Card,
   CardContent,
@@ -7,18 +8,24 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ScreenState } from "@/components/screen-state";
 import {
+  buildPaymentInstructionsFromBootstrap,
+  fetchPayBootstrap,
+  PAY_BOOTSTRAP_QUERY_KEY,
+  seedPayBootstrapCaches,
+} from "@/features/customer/pay-bootstrap-gateway";
+import {
   PaymentBottomBar,
   PaymentStepHeader,
 } from "@/features/customer/payment-chrome";
-import { fetchPaymentInstructions } from "@/features/customer/payment-instructions-gateway";
+import type { AccountQuote, PaymentInstructions } from "@/types/domain";
 import {
   useNavigation,
   useRoute,
   type RouteProp,
 } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useQuery } from "@tanstack/react-query";
-import { Building2, CircleDollarSign } from "lucide-react-native";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Building2, CircleDollarSign, Info } from "lucide-react-native";
 import * as React from "react";
 import { View } from "react-native";
 
@@ -27,13 +34,40 @@ export const ConfirmBankScreen = () => {
     useNavigation<NativeStackNavigationProp<BillingStackParamList>>();
   const route = useRoute<RouteProp<BillingStackParamList, "ConfirmarBanco">>();
   const { optionId, methodKey } = route.params;
+  const queryClient = useQueryClient();
 
-  const instructionsQuery = useQuery({
-    queryKey: ["payment-instructions", optionId, methodKey],
-    queryFn: () => fetchPaymentInstructions(optionId, methodKey),
+  const cachedInstructions = queryClient.getQueryData<PaymentInstructions>([
+    "payment-instructions",
+    optionId,
+    methodKey,
+  ]);
+
+  const bootstrapQuery = useQuery({
+    queryKey: PAY_BOOTSTRAP_QUERY_KEY,
+    queryFn: async () => {
+      const previousQuote =
+        queryClient.getQueryData<AccountQuote>(["account-quote"]) ?? null;
+      const bootstrap = await fetchPayBootstrap({ previousQuote });
+      seedPayBootstrapCaches(queryClient, bootstrap);
+      return bootstrap;
+    },
   });
 
-  const instructions = instructionsQuery.data;
+  const instructions =
+    (bootstrapQuery.data
+      ? buildPaymentInstructionsFromBootstrap(
+          bootstrapQuery.data,
+          optionId,
+          methodKey,
+        )
+      : null) ??
+    cachedInstructions ??
+    null;
+
+  const showBlockingLoad =
+    !instructions && bootstrapQuery.isPending;
+  const showBlockingError =
+    !instructions && bootstrapQuery.isError;
 
   return (
     <View className="flex-1 bg-background">
@@ -44,15 +78,26 @@ export const ConfirmBankScreen = () => {
           description="Revisa el banco y el importe antes de ver los datos para pagar."
         />
 
+        {bootstrapQuery.data?.quote.billingStale && instructions ? (
+          <Alert icon={Info}>
+            <AlertTitle>Saldo en revisión</AlertTitle>
+            <AlertDescription>
+              Mostramos el último monto conocido. No bloquea el pago.
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
         <ScreenState
-          isLoading={instructionsQuery.isPending}
+          isLoading={showBlockingLoad}
           errorMessage={
-            instructionsQuery.isError
+            showBlockingError
               ? "No se pudieron cargar los datos de pago."
-              : null
+              : bootstrapQuery.isSuccess && !instructions
+                ? "Este método de pago no está disponible. Solicita los datos por el chat."
+                : null
           }
           onRetry={() => {
-            void instructionsQuery.refetch();
+            void bootstrapQuery.refetch();
           }}
         >
           {instructions ? (

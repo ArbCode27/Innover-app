@@ -6,19 +6,25 @@ import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ScreenState } from "@/components/screen-state";
 import {
+  buildPaymentInstructionsFromBootstrap,
+  fetchPayBootstrap,
+  PAY_BOOTSTRAP_QUERY_KEY,
+  seedPayBootstrapCaches,
+} from "@/features/customer/pay-bootstrap-gateway";
+import {
   CopyValueRow,
   PaymentBottomBar,
   PaymentStepHeader,
 } from "@/features/customer/payment-chrome";
-import { fetchPaymentInstructions } from "@/features/customer/payment-instructions-gateway";
 import { copyTextToClipboard } from "@/lib/copy-to-clipboard";
+import type { AccountQuote, PaymentInstructions } from "@/types/domain";
 import {
   useNavigation,
   useRoute,
   type RouteProp,
 } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy } from "lucide-react-native";
 import * as React from "react";
 import { ScrollView, View } from "react-native";
@@ -28,14 +34,39 @@ export const PayDetailsScreen = () => {
     useNavigation<NativeStackNavigationProp<BillingStackParamList>>();
   const route = useRoute<RouteProp<BillingStackParamList, "DatosPago">>();
   const { optionId, methodKey } = route.params;
+  const queryClient = useQueryClient();
   const [copiedAll, setCopiedAll] = React.useState(false);
 
-  const instructionsQuery = useQuery({
-    queryKey: ["payment-instructions", optionId, methodKey],
-    queryFn: () => fetchPaymentInstructions(optionId, methodKey),
+  const cachedInstructions = queryClient.getQueryData<PaymentInstructions>([
+    "payment-instructions",
+    optionId,
+    methodKey,
+  ]);
+
+  const bootstrapQuery = useQuery({
+    queryKey: PAY_BOOTSTRAP_QUERY_KEY,
+    queryFn: async () => {
+      const previousQuote =
+        queryClient.getQueryData<AccountQuote>(["account-quote"]) ?? null;
+      const bootstrap = await fetchPayBootstrap({ previousQuote });
+      seedPayBootstrapCaches(queryClient, bootstrap);
+      return bootstrap;
+    },
   });
 
-  const instructions = instructionsQuery.data;
+  const instructions =
+    (bootstrapQuery.data
+      ? buildPaymentInstructionsFromBootstrap(
+          bootstrapQuery.data,
+          optionId,
+          methodKey,
+        )
+      : null) ??
+    cachedInstructions ??
+    null;
+
+  const showBlockingLoad = !instructions && bootstrapQuery.isPending;
+  const showBlockingError = !instructions && bootstrapQuery.isError;
 
   const handleCopyAll = async () => {
     if (!instructions) {
@@ -66,14 +97,16 @@ export const PayDetailsScreen = () => {
         </Badge>
 
         <ScreenState
-          isLoading={instructionsQuery.isPending}
+          isLoading={showBlockingLoad}
           errorMessage={
-            instructionsQuery.isError
+            showBlockingError
               ? "No se pudieron cargar los datos bancarios."
-              : null
+              : bootstrapQuery.isSuccess && !instructions
+                ? "Este método de pago no está disponible. Solicita los datos por el chat."
+                : null
           }
           onRetry={() => {
-            void instructionsQuery.refetch();
+            void bootstrapQuery.refetch();
           }}
         >
           {instructions ? (

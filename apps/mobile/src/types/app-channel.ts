@@ -235,6 +235,21 @@ export type ApiTicketTechnician = {
   phone: string | null;
 };
 
+/** Etapas del stepper de visita técnica (home / detalle). */
+export type ApiTicketStageKey =
+  | "reported"
+  | "assigned"
+  | "scheduled"
+  | "visit"
+  | "done";
+
+export type ApiTicketStage = {
+  key: ApiTicketStageKey | string;
+  label: string;
+  reached: boolean;
+  current: boolean;
+};
+
 export type ApiTicket = {
   id: string;
   public_id: number | null;
@@ -254,10 +269,98 @@ export type ApiTicket = {
   address: string | null;
   window_start: string | null;
   window_end: string | null;
+  window_label?: string | null;
   closed_at: string | null;
   resolution: string | null;
   created_at?: string;
   updated_at?: string;
+  stage?: ApiTicketStageKey | string | null;
+  stage_label?: string | null;
+  stage_index?: number | null;
+  stage_total?: number | null;
+  stages?: ApiTicketStage[] | null;
+  technician_name?: string | null;
+  cta_label?: string | null;
+};
+
+/** Card lean de `GET /api/app/home` → `active_ticket`. */
+export type ApiHomeTicket = {
+  id: string;
+  public_id: number | null;
+  title: string;
+  status: import("@/types/domain").CasoStatus | string;
+  status_label?: string;
+  priority: import("@/types/domain").CasoPriority | string;
+  priority_label?: string;
+  kind?: string | null;
+  kind_label?: string | null;
+  stage: ApiTicketStageKey | string;
+  stage_label: string;
+  stage_index: number;
+  stage_total: number;
+  stages: ApiTicketStage[];
+  window_start: string | null;
+  window_end: string | null;
+  window_label: string | null;
+  technician_name: string | null;
+  cta_label: string;
+  created_at?: string;
+  updated_at?: string;
+};
+
+/** Resumen de billing embebido en home / pay-bootstrap (sin facturas). */
+export type ApiBillingSummary = {
+  account_status: ClientAccountStatusApi;
+  service_suspended: boolean;
+  has_debt: boolean;
+  debt: number | null;
+  debt_usd_formatted: string | null;
+  debt_bs_formatted: string | null;
+  bcv_rate_display: string | null;
+  contract_state?: string | null;
+  contract_state_label?: string | null;
+  contract_id?: string | null;
+  plan_name?: string | null;
+  zone?: string | null;
+  wispro_linked?: boolean;
+  sae_linked?: boolean;
+  service_linked?: boolean;
+  billing_system?: BillingSystemApi;
+  fecha_corte?: string | null;
+  suscripcion?: string | null;
+  office_closed: boolean;
+  next_open_label?: string | null;
+  period_label?: string | null;
+  due_hint?: string | null;
+};
+
+export type ApiHomeConnection = {
+  status: "active" | "suspended" | string;
+  label: string;
+};
+
+/** Bootstrap de inicio: `GET /api/app/home`. */
+export type ApiHomeResponse = {
+  client: ApiAppClient;
+  billing_stale: boolean;
+  billing: ApiBillingSummary;
+  active_ticket: ApiHomeTicket | null;
+  connection: ApiHomeConnection;
+};
+
+/** Wizard de pago: `GET /api/app/pay-bootstrap`. */
+export type ApiPayBootstrapResponse = {
+  billing_stale: boolean;
+  debt: number | null;
+  debt_usd_formatted: string | null;
+  debt_bs_formatted: string | null;
+  bcv_rate_display: string | null;
+  has_debt: boolean;
+  account_status: ClientAccountStatusApi;
+  office_closed: boolean;
+  next_open_label: string | null;
+  due_hint: string | null;
+  methods: ApiPaymentInstructionMethod[];
 };
 
 export type GetTicketsResponse = {

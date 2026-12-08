@@ -8,16 +8,26 @@ import {
   fetchContractSnapshot,
 } from "@/features/customer/account-quote-gateway";
 import {
+  CUSTOMER_HOME_QUERY_KEY,
+  fetchHomeBootstrap,
+} from "@/features/customer/home-gateway";
+import {
+  fetchPayBootstrap,
+  PAY_BOOTSTRAP_QUERY_KEY,
+  seedPayBootstrapCaches,
+} from "@/features/customer/pay-bootstrap-gateway";
+import {
   fetchCustomerOpenTicket,
   fetchCustomerTickets,
 } from "@/features/customer/ticket-gateway";
 import { fetchCustomerPayments } from "@/features/customer/payments-gateway";
+import type { AccountQuote, HomeBootstrap } from "@/types/domain";
 import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 
 /**
  * Prefetch en background al tener sesión de cliente.
- * Así Contrato / Mi ticket / Facturación abren con caché caliente.
+ * Home bundle primero; el resto calienta Contrato / Mi ticket / Facturación.
  */
 export const useSessionDataPrefetch = () => {
   const { isReady, session, profile } = useAuthSession();
@@ -30,6 +40,33 @@ export const useSessionDataPrefetch = () => {
     if (!isReady || !token || !userId || role !== "customer") {
       return;
     }
+
+    void queryClient.prefetchQuery({
+      queryKey: CUSTOMER_HOME_QUERY_KEY,
+      queryFn: async () => {
+        const bootstrap = await fetchHomeBootstrap();
+        queryClient.setQueryData(["account-quote"], bootstrap.quote);
+        queryClient.setQueryData(
+          customerOpenTicketQueryKey(userId),
+          bootstrap.activeTicket,
+        );
+        return bootstrap;
+      },
+    });
+
+    void queryClient.prefetchQuery({
+      queryKey: PAY_BOOTSTRAP_QUERY_KEY,
+      queryFn: async () => {
+        const previousQuote =
+          queryClient.getQueryData<AccountQuote>(["account-quote"]) ??
+          queryClient.getQueryData<HomeBootstrap>(CUSTOMER_HOME_QUERY_KEY)
+            ?.quote ??
+          null;
+        const bootstrap = await fetchPayBootstrap({ previousQuote });
+        seedPayBootstrapCaches(queryClient, bootstrap);
+        return bootstrap;
+      },
+    });
 
     void queryClient.prefetchQuery({
       queryKey: ["account-quote"],

@@ -2,16 +2,19 @@ import type { BillingStackParamList } from "@/app/navigation-types";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ScreenState } from "@/components/screen-state";
-import { fetchAccountQuote } from "@/features/customer/account-quote-gateway";
+import {
+  fetchPayBootstrap,
+  PAY_BOOTSTRAP_QUERY_KEY,
+  seedPayBootstrapCaches,
+} from "@/features/customer/pay-bootstrap-gateway";
 import {
   PaymentMethodRow,
   PaymentStepHeader,
 } from "@/features/customer/payment-chrome";
-import { fetchPaymentMethodOptions } from "@/features/customer/payment-instructions-gateway";
-import type { PaymentMethodId, PaymentMethodOption } from "@/types/domain";
+import type { AccountQuote, PaymentMethodId, PaymentMethodOption } from "@/types/domain";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeftRight,
   Building2,
@@ -41,17 +44,19 @@ const iconForMethod = (methodKey: PaymentMethodId) => {
 
 export const PaymentMethodScreen = () => {
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
   const navigation =
     useNavigation<NativeStackNavigationProp<BillingStackParamList>>();
 
-  const quoteQuery = useQuery({
-    queryKey: ["account-quote"],
-    queryFn: () => fetchAccountQuote(),
-  });
-
-  const methodsQuery = useQuery({
-    queryKey: ["payment-method-options"],
-    queryFn: fetchPaymentMethodOptions,
+  const bootstrapQuery = useQuery({
+    queryKey: PAY_BOOTSTRAP_QUERY_KEY,
+    queryFn: async () => {
+      const previousQuote =
+        queryClient.getQueryData<AccountQuote>(["account-quote"]) ?? null;
+      const bootstrap = await fetchPayBootstrap({ previousQuote });
+      seedPayBootstrapCaches(queryClient, bootstrap);
+      return bootstrap;
+    },
   });
 
   const handleSelect = (option: PaymentMethodOption) => {
@@ -61,8 +66,12 @@ export const PaymentMethodScreen = () => {
     });
   };
 
-  const quote = quoteQuery.data;
-  const methods = methodsQuery.data ?? [];
+  const quote = bootstrapQuery.data?.quote;
+  const methods = bootstrapQuery.data?.methods ?? [];
+  const hasCachedMethods =
+    (queryClient.getQueryData<PaymentMethodOption[]>([
+      "payment-method-options",
+    ])?.length ?? 0) > 0 || methods.length > 0;
 
   return (
     <View className="flex-1 bg-background">
@@ -77,14 +86,14 @@ export const PaymentMethodScreen = () => {
         />
 
         <ScreenState
-          isLoading={methodsQuery.isPending}
+          isLoading={bootstrapQuery.isPending && !hasCachedMethods}
           errorMessage={
-            methodsQuery.isError
+            bootstrapQuery.isError && !hasCachedMethods
               ? "No se pudieron cargar los métodos de pago."
               : null
           }
           onRetry={() => {
-            void methodsQuery.refetch();
+            void bootstrapQuery.refetch();
           }}
         >
           {methods.length === 0 ? (

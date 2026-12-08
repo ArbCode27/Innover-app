@@ -1,8 +1,9 @@
 # Huecos de backend para la app móvil
 
 Canal de cliente en producción: `https://innover-flow.vercel.app/api/app/*`
-(`session`, `me`, `billing`, `contracts`, `payments`, `messages`, `tickets`,
-`devices`, `realtime-token`). La app **no** usa `/api/crm/*`.
+(`session`, `me`, `home`, `billing`, `pay-bootstrap`, `contracts`, `payments`,
+`messages`, `tickets`, `devices`, `realtime-token`, `payment-instructions`).
+La app **no** usa `/api/crm/*`.
 `EXPO_PUBLIC_APP_CHANNEL_SECRET` debe coincidir con el de Vercel o el login
 responde 401 «Secret de app inválido».
 
@@ -12,33 +13,37 @@ para saldo Wispro, contratos, `crm_payments` y FAQ. No se fingen 200 de
 
 ## esto no existe en el CRM; hay que crearlo
 
-### 0. Canal Innover Flow (`/api/app/session`, `/me`, `/billing`, `/contracts`, `/payments`, `/messages`, `/tickets`, `/devices`, `/realtime-token`)
+### 0. Canal Innover Flow (`/api/app/session`, `/me`, `/home`, `/billing`, `/pay-bootstrap`, `/contracts`, `/payments`, `/messages`, `/tickets`, `/devices`, `/realtime-token`)
 
 - **Estado en producción / repo Innover-Flow:** rutas `/api/app/*`.
   Login cédula + clave (`x-app-secret`), JWT 30 días, perfil/billing/contratos/
   pagos, chat texto/media, tickets de campo, registro de dispositivo y JWT
   de Supabase Realtime (`login.realtime` + `GET /api/app/realtime-token`).
-  Desplegar Innover-Flow para que Vercel exponga `me`/`billing`/`contracts`/
-  `payments`.
+  Bundles lean: `GET /api/app/home` (cliente + billing snapshot +
+  `active_ticket` con stages + `connection`) y `GET /api/app/pay-bootstrap`
+  (monto + métodos; no bloquea en Wispro/SAE). `billing_stale` avisa saldo
+  en revisión sin tumbar la UI.
 - **App:** `src/lib/api-client.ts` pega a esas rutas. Errores `{ error, code }`.
   `SESSION_EXPIRED` / 401 cierran sesión (salvo `WRONG_PASSWORD` e
   `INVALID_SECRET` en login). Fallo de transporte: «Sin conexión» (`NETWORK`).
-  Abort por tiempo de espera del cliente (~20 s texto / ~60 s multipart):
-  «Tardó demasiado» (`TIMEOUT`) — solo del AbortSignal del cliente, no del API.
+  Abort por tiempo de espera del cliente (~12 s lecturas / ~20 s texto /
+  ~60 s multipart): «Tardó demasiado» (`TIMEOUT`).
+  Home: SWR con `customer-home` (+ seed de `account-quote` / open ticket).
+  Wizard de pago: prefetch `pay-bootstrap` al tocar «Pagar»; Paso 2/3 leen
+  caché (sin skeleton si el gesto ya calentó). Tickets: stepper de stages
+  del servidor; detalle con cache + soft refresh si timeout.
   Chat: cada envío lleva `client_message_id` (UUID); cola local AsyncStorage;
   Reenviar reutiliza el mismo id; `duplicate:true` / mismo `message.id` →
   delivered sin segunda burbuja. Tras timeout se hace catch-up por
   `client_message_id`; si no está en CRM la burbuja queda `failed` + Reenviar.
   Prefetch + caché persistida (AsyncStorage) para
-  `billing`/`contracts`/`tickets`/`payments`. Composer limpia al enviar.
-- **Latencia (pendiente backend):** lecturas `tickets|contracts|billing` siguen
-  con tope ~12 s. Ideal p95 &lt; 2–3 s; POST mensajes no debe esperar a Nova;
-  refrescar proveedores externos solo con `?refresh=1`.
+  `home`/`pay-bootstrap`/`billing`/`contracts`/`tickets`/`payments`.
 - **Realtime:** cliente Supabase con `login.realtime` (`setAuth(access_token)`,
   `persistSession: false`). Canal `app:{conversationId}:{channelKey}`. Catch-up
   `GET /messages?after_id=` al enfocar el chat, foreground y `CHANNEL_ERROR`.
-  Si Realtime cae, poll REST cada 3 s mientras el chat está abierto. Al volver
-  a foreground se renueva el JWT si faltan &lt; 10 min y se resubscribe.
+  Si Realtime cae, poll REST cada 3 s **solo delta** (`after_id`) mientras el
+  chat está abierto. Al volver a foreground se renueva el JWT si faltan
+  &lt; 10 min y se resubscribe.
 - **Campo (technician/supervisor):** login deja `conversation`/`realtime`
   null; el primer `GET /api/app/technician/messages` (o
   `GET /api/app/realtime-token`) crea el hilo `technician_app` y persiste
@@ -169,7 +174,10 @@ para saldo Wispro, contratos, `crm_payments` y FAQ. No se fingen 200 de
 ### 5b. Instrucciones de pago (banco destino, RIF, teléfono, métodos)
 
 - **Estado en Innover-Flow:** implementado.
-  `GET /api/app/payment-instructions` (+ `?method=<method_key>`).
+  `GET /api/app/pay-bootstrap` — bundle del wizard (monto + `methods` +
+  `billing_stale`); preferido por la app al abrir el flujo.
+  `GET /api/app/payment-instructions` (+ `?method=<method_key>`) — fallback /
+  listado puntual.
   Une dos catálogos de la organización de la sesión:
   1. **Manual** — `organization_payment_methods` vía
      `listEnabledPaymentMethodsForApp` → `toAppPaymentMethodDto`.
@@ -215,14 +223,16 @@ para saldo Wispro, contratos, `crm_payments` y FAQ. No se fingen 200 de
 - **Mock:** `sendClientDraft` arma el payload real (`type='in'`, `sender_type='client'`, `metadata.channel='app'`, `media_type`, `media_url`, lat/long) y solo inserta si hay conversación real.
 - **Propuesta mínima:** el ingreso `channel=app` (ítem 4) debe persistir y disparar Nova. Entonces el comprobante aparece en el CRM con su `client_id`.
 
-### 9. Ticket del cliente (`GET /api/app/tickets`)
+### 9. Ticket del cliente (`GET /api/app/tickets` + stages en `/home`)
 
 - **Estado en producción:** listado y detalle (`:id` UUID o `public_id`).
-  El cliente no crea tickets.
-- **App:** `ticket-gateway.ts` mapea labels de status/prioridad/tipo.
-  Inicio muestra la visita `open,scheduled` si existe. Mi ticket lista
-  todos, pinta el status/resolución del servidor (sin stepper inventado)
-  y abre `maps_url` si existe. Un INSERT por Realtime avisa al cliente.
+  El cliente no crea tickets. `/home` y detalle incluyen `stage` /
+  `stages[]` (Reportado → Asignado → Agendado → Visita → Cierre).
+- **App:** `ticket-gateway.ts` + `TicketStageStepper`. Home usa
+  `active_ticket` del bootstrap. Mi ticket lista todos, pinta stages /
+  status del servidor y abre `maps_url` si existe. Soft refresh: si el
+  detalle hace timeout se mantiene la última data. Un INSERT por Realtime
+  avisa al cliente.
 
 ### 10. Contrato: titular, cédula, IP
 

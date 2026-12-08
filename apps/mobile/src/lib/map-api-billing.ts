@@ -1,7 +1,10 @@
 import type {
   ApiAppClient,
   ApiBillingResponse,
+  ApiBillingSummary,
   ApiContractsResponse,
+  ApiHomeResponse,
+  ApiPayBootstrapResponse,
   ApiPayment,
   ApiPendingInvoice,
   AppChannelClient,
@@ -109,36 +112,112 @@ export const mapApiPendingInvoice = (
   concept: invoice.concept,
 });
 
-export const mapApiBilling = (payload: ApiBillingResponse): AccountQuote => ({
+export const mapApiBillingSummary = (
+  billing: ApiBillingSummary,
+  options?: {
+    billingStale?: boolean;
+    client?: ApiAppClient | null;
+    pendingInvoices?: AppPendingInvoice[];
+  },
+): AccountQuote => {
+  const client = options?.client ?? null;
+  return {
+    accountStatus: mapAccountStatus(billing.account_status),
+    serviceSuspended: Boolean(billing.service_suspended),
+    hasDebt: Boolean(billing.has_debt),
+    debtUsdFormatted: billing.debt_usd_formatted,
+    debtBsFormatted: billing.debt_bs_formatted,
+    bcvRateDisplay: billing.bcv_rate_display,
+    officeClosed: Boolean(billing.office_closed),
+    nextOpenLabel: billing.next_open_label ?? null,
+    planName: billing.plan_name ?? null,
+    zone: billing.zone ?? null,
+    periodLabel: billing.period_label ?? null,
+    dueHint: billing.due_hint ?? null,
+    serviceLinked: resolveServiceLinked({
+      service_linked: billing.service_linked,
+      wispro_linked: billing.wispro_linked,
+      sae_linked: billing.sae_linked,
+      wispro_id: client?.wispro_id,
+      sae_abonado_id: client?.sae_abonado_id,
+    }),
+    billingSystem: mapBillingSystem(
+      billing.billing_system ?? client?.billing_system,
+    ),
+    fechaCorte: billing.fecha_corte ?? client?.fecha_corte ?? null,
+    suscripcion: billing.suscripcion ?? client?.suscripcion ?? null,
+    billingStale: Boolean(options?.billingStale),
+    contractState: billing.contract_state ?? null,
+    contractStateLabel: billing.contract_state_label ?? null,
+    contractId: billing.contract_id ?? null,
+    pendingInvoices: options?.pendingInvoices ?? [],
+  };
+};
+
+export const mapApiBilling = (payload: ApiBillingResponse): AccountQuote =>
+  mapApiBillingSummary(
+    {
+      account_status: payload.account_status,
+      service_suspended: payload.service_suspended,
+      has_debt: payload.has_debt,
+      debt: payload.debt,
+      debt_usd_formatted: payload.debt_usd_formatted,
+      debt_bs_formatted: payload.debt_bs_formatted,
+      bcv_rate_display: payload.bcv_rate_display,
+      contract_state: payload.contract_state,
+      contract_state_label: payload.contract_state_label,
+      contract_id: payload.contract_id,
+      plan_name: payload.plan_name,
+      zone: payload.zone,
+      wispro_linked: payload.wispro_linked,
+      sae_linked: payload.sae_linked,
+      service_linked: payload.service_linked,
+      billing_system: payload.billing_system,
+      fecha_corte: payload.fecha_corte,
+      suscripcion: payload.suscripcion,
+      office_closed: payload.office_closed,
+      next_open_label: payload.next_open_label,
+      period_label: payload.period_label,
+      due_hint: payload.due_hint,
+    },
+    {
+      billingStale: payload.billing_stale,
+      client: payload.client,
+      pendingInvoices: (payload.pending_invoices || []).map(mapApiPendingInvoice),
+    },
+  );
+
+export const mapApiHomeBilling = (payload: ApiHomeResponse): AccountQuote =>
+  mapApiBillingSummary(payload.billing, {
+    billingStale: payload.billing_stale,
+    client: payload.client,
+  });
+
+export const mapApiPayBootstrapQuote = (
+  payload: ApiPayBootstrapResponse,
+  previous?: AccountQuote | null,
+): AccountQuote => ({
   accountStatus: mapAccountStatus(payload.account_status),
-  serviceSuspended: Boolean(payload.service_suspended),
+  serviceSuspended: previous?.serviceSuspended ?? false,
   hasDebt: Boolean(payload.has_debt),
   debtUsdFormatted: payload.debt_usd_formatted,
   debtBsFormatted: payload.debt_bs_formatted,
   bcvRateDisplay: payload.bcv_rate_display,
   officeClosed: Boolean(payload.office_closed),
   nextOpenLabel: payload.next_open_label,
-  planName: payload.plan_name,
-  zone: payload.zone,
-  periodLabel: payload.period_label,
+  planName: previous?.planName ?? null,
+  zone: previous?.zone ?? null,
+  periodLabel: previous?.periodLabel ?? null,
   dueHint: payload.due_hint,
-  serviceLinked: resolveServiceLinked({
-    service_linked: payload.service_linked,
-    wispro_linked: payload.wispro_linked,
-    sae_linked: payload.sae_linked,
-    wispro_id: payload.client?.wispro_id,
-    sae_abonado_id: payload.client?.sae_abonado_id,
-  }),
-  billingSystem: mapBillingSystem(
-    payload.billing_system ?? payload.client?.billing_system,
-  ),
-  fechaCorte: payload.fecha_corte ?? payload.client?.fecha_corte ?? null,
-  suscripcion: payload.suscripcion ?? payload.client?.suscripcion ?? null,
+  serviceLinked: previous?.serviceLinked ?? true,
+  billingSystem: previous?.billingSystem ?? null,
+  fechaCorte: previous?.fechaCorte ?? null,
+  suscripcion: previous?.suscripcion ?? null,
   billingStale: Boolean(payload.billing_stale),
-  contractState: payload.contract_state,
-  contractStateLabel: payload.contract_state_label,
-  contractId: payload.contract_id,
-  pendingInvoices: (payload.pending_invoices || []).map(mapApiPendingInvoice),
+  contractState: previous?.contractState ?? null,
+  contractStateLabel: previous?.contractStateLabel ?? null,
+  contractId: previous?.contractId ?? null,
+  pendingInvoices: previous?.pendingInvoices ?? [],
 });
 
 export const initialQuoteFromClientSession = (
