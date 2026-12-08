@@ -108,22 +108,6 @@ export const CustomerBillingScreen = () => {
           void quoteQuery.refetch();
           void paymentsQuery.refetch();
         }}>
-        {quoteQuery.isError && hasQuote ? (
-          <Alert icon={Info} className="border-destructive/40 bg-destructive/5">
-            <AlertTitle className="text-xs font-bold">
-              {
-                noticeFromUnknown(
-                  quoteQuery.error,
-                  "No se pudo actualizar la facturación",
-                ).title
-              }
-            </AlertTitle>
-            <AlertDescription className="text-[11px] leading-relaxed text-muted-foreground">
-              Mostramos la última información disponible. Desliza para
-              actualizar.
-            </AlertDescription>
-          </Alert>
-        ) : null}
         {quote ? (
           <View className="gap-5">
             {!quote.serviceLinked ? (
@@ -132,16 +116,6 @@ export const CustomerBillingScreen = () => {
                 <AlertDescription>
                   No hay facturas del servicio asociadas. Contacta a soporte
                   por el chat para vincular tu cuenta.
-                </AlertDescription>
-              </Alert>
-            ) : null}
-
-            {quote.billingStale ? (
-              <Alert icon={Info}>
-                <AlertTitle>Saldo en revisión</AlertTitle>
-                <AlertDescription>
-                  No pudimos actualizar la deuda ahora. Mostramos el último
-                  saldo conocido.
                 </AlertDescription>
               </Alert>
             ) : null}

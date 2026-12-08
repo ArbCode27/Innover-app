@@ -163,22 +163,6 @@ export const CustomerContractScreen = () => {
           void contractQuery.refetch();
         }}
       >
-        {contractQuery.isError && hasContractContent ? (
-          <Alert icon={Info} className="mb-1">
-            <AlertTitle className="text-xs font-bold">
-              {
-                noticeFromUnknown(
-                  contractQuery.error,
-                  "No se pudo actualizar el contrato",
-                ).title
-              }
-            </AlertTitle>
-            <AlertDescription className="text-[11px] leading-relaxed text-muted-foreground">
-              Mostramos la última información disponible. Toca reintentar o
-              vuelve a entrar a esta sección.
-            </AlertDescription>
-          </Alert>
-        ) : null}
         {contract ? (
           <View className="gap-4">
             {!contract.serviceLinked ? (

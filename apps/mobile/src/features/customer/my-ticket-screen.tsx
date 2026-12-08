@@ -30,7 +30,6 @@ import { organizationDisplayName } from "@/lib/map-api-organization";
 import { noticeFromUnknown } from "@/lib/user-notice";
 import { displayTicketStatus } from "@/features/customer/ticket-status-badge";
 import type { AppCaso } from "@/types/domain";
-import { TimeoutError } from "@/lib/api-client";
 import { useNavigation } from "@react-navigation/native";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -85,10 +84,6 @@ export const CustomerMyTicketScreen = () => {
   const ticket = detailQuery.data ?? listedTicket;
   const [isPullRefreshing, setIsPullRefreshing] = React.useState(false);
   const closedAtLabel = ticket ? formatTicketInstant(ticket.closedAt) : null;
-  const detailFailed =
-    detailQuery.isError && Boolean(listedTicket) && Boolean(ticket);
-  const detailTimedOut =
-    detailFailed && detailQuery.error instanceof TimeoutError;
   const hasTicketList = tickets.length > 0 || Boolean(ticket);
   const showBlockingLoad = ticketQuery.isPending && !hasTicketList;
   const showBlockingError = ticketQuery.isError && !hasTicketList;
@@ -209,42 +204,8 @@ export const CustomerMyTicketScreen = () => {
         }
         onRetry={handleRefresh}
       >
-        {ticketQuery.isError && hasTicketList ? (
-          <Alert icon={ShieldCheck} className="border-destructive/40 bg-destructive/5">
-            <AlertTitle className="text-xs font-bold">
-              {
-                noticeFromUnknown(
-                  ticketQuery.error,
-                  "No se pudieron actualizar tus visitas",
-                ).title
-              }
-            </AlertTitle>
-            <AlertDescription className="text-[11px] leading-relaxed text-muted-foreground">
-              Mostramos la última información disponible. Toca actualizar para
-              intentarlo de nuevo.
-            </AlertDescription>
-          </Alert>
-        ) : null}
         {ticket ? (
           <View className="gap-5">
-            {detailFailed ? (
-              <Alert icon={ShieldCheck} className="border-destructive/40 bg-destructive/5">
-                <AlertTitle className="text-xs font-bold">
-                  {detailTimedOut
-                    ? "Seguimos con la última información"
-                    : "No se pudo actualizar el detalle"}
-                </AlertTitle>
-                <AlertDescription className="text-[11px] leading-relaxed text-muted-foreground">
-                  {detailTimedOut
-                    ? "La actualización tardó demasiado. Mostramos el último estado conocido."
-                    : noticeFromUnknown(
-                        detailQuery.error,
-                        "No se pudo cargar esta visita",
-                      ).description}{" "}
-                  Toca actualizar para intentarlo de nuevo.
-                </AlertDescription>
-              </Alert>
-            ) : null}
             {tickets.length > 1 ? (
               <View className="gap-2">
                 <Text className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">

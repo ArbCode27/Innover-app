@@ -1,5 +1,4 @@
 import type { BillingStackParamList } from "@/app/navigation-types";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Card,
   CardContent,
@@ -25,7 +24,7 @@ import {
 } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, CircleDollarSign, Info } from "lucide-react-native";
+import { Building2, CircleDollarSign } from "lucide-react-native";
 import * as React from "react";
 import { View } from "react-native";
 
@@ -77,15 +76,6 @@ export const ConfirmBankScreen = () => {
           title="Confirma el destino y el monto"
           description="Revisa el banco y el importe antes de ver los datos para pagar."
         />
-
-        {bootstrapQuery.data?.quote.billingStale && instructions ? (
-          <Alert icon={Info}>
-            <AlertTitle>Saldo en revisión</AlertTitle>
-            <AlertDescription>
-              Mostramos el último monto conocido. No bloquea el pago.
-            </AlertDescription>
-          </Alert>
-        ) : null}
 
         <ScreenState
           isLoading={showBlockingLoad}

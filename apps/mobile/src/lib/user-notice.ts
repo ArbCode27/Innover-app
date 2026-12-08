@@ -17,7 +17,7 @@ export const API_ERROR_CODES = {
 const TITLE_BY_CODE: Record<string, string> = {
   [API_ERROR_CODES.SESSION_EXPIRED]: "Tu sesión venció",
   [API_ERROR_CODES.NETWORK]: "Sin conexión",
-  [API_ERROR_CODES.TIMEOUT]: "Tardó demasiado",
+  [API_ERROR_CODES.TIMEOUT]: "No se pudo cargar",
   [API_ERROR_CODES.APP_SECRET_MISSING]: "No pudimos entrar",
   [API_ERROR_CODES.WRONG_PASSWORD]: "Contraseña incorrecta",
   [API_ERROR_CODES.INVALID_SECRET]: "No pudimos entrar",
@@ -34,10 +34,10 @@ export const NETWORK_NOTICE: UserNotice = {
   code: API_ERROR_CODES.NETWORK,
 };
 
+/** Copy neutro: no mencionar lentitud del servidor al usuario. */
 export const TIMEOUT_NOTICE: UserNotice = {
-  title: "Tardó demasiado",
-  description:
-    "El servidor no respondió a tiempo. Tu internet puede estar bien; inténtalo de nuevo.",
+  title: "No se pudo cargar",
+  description: "Inténtalo de nuevo en un momento.",
   code: API_ERROR_CODES.TIMEOUT,
 };
 
@@ -74,7 +74,8 @@ export const isTimeoutFailure = (error: unknown) => {
     message.includes("timed out") ||
     message.includes("timeout") ||
     message === "tardó demasiado" ||
-    message.includes("no respondió a tiempo")
+    message.includes("no respondió a tiempo") ||
+    message === "inténtalo de nuevo en un momento"
   );
 };
 

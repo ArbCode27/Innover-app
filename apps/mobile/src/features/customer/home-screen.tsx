@@ -445,22 +445,6 @@ export const CustomerHomeScreen = () => {
             : null
         }
         onRetry={handleRefresh}>
-        {homeQuery.isError && homeQuery.data ? (
-          <Alert icon={Info} className="border-destructive/40 bg-destructive/5">
-            <AlertTitle className="text-xs font-bold">
-              {
-                noticeFromUnknown(
-                  homeQuery.error,
-                  "No se pudo actualizar tu cuenta",
-                ).title
-              }
-            </AlertTitle>
-            <AlertDescription className="text-[11px] leading-relaxed text-muted-foreground">
-              Mostramos la última información disponible. Desliza para
-              actualizar.
-            </AlertDescription>
-          </Alert>
-        ) : null}
         {quote ? (
           <View className="gap-5">
             {__DEV__ ? (
@@ -792,16 +776,6 @@ export const CustomerHomeScreen = () => {
                     <AlertDescription>
                       Tu perfil aún no está vinculado al servicio. Contacta a
                       soporte por el chat para asociar tu contrato.
-                    </AlertDescription>
-                  </Alert>
-                ) : null}
-
-                {quote.billingStale ? (
-                  <Alert icon={Info}>
-                    <AlertTitle>Saldo en revisión</AlertTitle>
-                    <AlertDescription>
-                      No pudimos actualizar la deuda con el servicio ahora.
-                      Mostramos el último saldo conocido.
                     </AlertDescription>
                   </Alert>
                 ) : null}

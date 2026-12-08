@@ -58,7 +58,7 @@ const mapTranscribeError = (error: unknown): Error => {
 
   if (error instanceof TimeoutError) {
     return new Error(
-      "El envío del audio tardó demasiado. Inténtalo de nuevo o escribe la observación.",
+      "No se pudo enviar el audio. Inténtalo de nuevo o escribe la observación.",
     );
   }
 
