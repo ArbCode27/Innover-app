@@ -2,6 +2,7 @@ import type { BillingStackParamList } from "@/app/navigation-types";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ScreenState } from "@/components/screen-state";
+import { fetchAccountQuote } from "@/features/customer/account-quote-gateway";
 import {
   fetchPayBootstrap,
   PAY_BOOTSTRAP_QUERY_KEY,
@@ -11,6 +12,7 @@ import {
   PaymentMethodRow,
   PaymentStepHeader,
 } from "@/features/customer/payment-chrome";
+import { mergeAccountQuoteAmounts } from "@/lib/map-api-billing";
 import type { AccountQuote, PaymentMethodId, PaymentMethodOption } from "@/types/domain";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -48,6 +50,11 @@ export const PaymentMethodScreen = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<BillingStackParamList>>();
 
+  const accountQuoteQuery = useQuery({
+    queryKey: ["account-quote"],
+    queryFn: () => fetchAccountQuote(),
+  });
+
   const bootstrapQuery = useQuery({
     queryKey: PAY_BOOTSTRAP_QUERY_KEY,
     queryFn: async () => {
@@ -66,12 +73,19 @@ export const PaymentMethodScreen = () => {
     });
   };
 
-  const quote = bootstrapQuery.data?.quote;
-  const methods = bootstrapQuery.data?.methods ?? [];
-  const hasCachedMethods =
-    (queryClient.getQueryData<PaymentMethodOption[]>([
+  const quote = bootstrapQuery.data?.quote
+    ? mergeAccountQuoteAmounts(
+        bootstrapQuery.data.quote,
+        accountQuoteQuery.data ?? null,
+      )
+    : (accountQuoteQuery.data ?? null);
+  const methods =
+    bootstrapQuery.data?.methods ??
+    queryClient.getQueryData<PaymentMethodOption[]>([
       "payment-method-options",
-    ])?.length ?? 0) > 0 || methods.length > 0;
+    ]) ??
+    [];
+  const hasCachedMethods = methods.length > 0;
 
   return (
     <View className="flex-1 bg-background">

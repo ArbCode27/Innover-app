@@ -193,32 +193,95 @@ export const mapApiHomeBilling = (payload: ApiHomeResponse): AccountQuote =>
     client: payload.client,
   });
 
+/** Prefiere el string del servidor; si viene vacío, conserva el de la cotización previa. */
+const preferServerAmount = (
+  primary: string | null | undefined,
+  fallback: string | null | undefined,
+): string | null => {
+  const trimmed = primary?.trim();
+  if (trimmed) {
+    return trimmed;
+  }
+  const previous = fallback?.trim();
+  return previous || null;
+};
+
+/**
+ * Une montos formateados del servidor sin recalcular Bs/tasa en el cliente.
+ * Si `pay-bootstrap` omite deuda pero `/billing` o `/home` ya la tienen, se conserva.
+ * Si el bootstrap dice sin deuda, no rehidrata montos viejos.
+ */
+export const mergeAccountQuoteAmounts = (
+  primary: AccountQuote,
+  fallback?: AccountQuote | null,
+): AccountQuote => {
+  if (!fallback) {
+    return primary;
+  }
+
+  // Solo rellena huecos si el bootstrap aún reporta deuda (o ya trae algún monto).
+  // Si el servidor dice sin deuda y sin montos, no rehidratar saldo viejo de billing.
+  const shouldFillGaps =
+    primary.hasDebt ||
+    Boolean(primary.debtUsdFormatted?.trim()) ||
+    Boolean(primary.debtBsFormatted?.trim());
+
+  if (!shouldFillGaps) {
+    return primary;
+  }
+
+  return {
+    ...primary,
+    hasDebt: primary.hasDebt || fallback.hasDebt,
+    debtUsdFormatted: preferServerAmount(
+      primary.debtUsdFormatted,
+      fallback.debtUsdFormatted,
+    ),
+    debtBsFormatted: preferServerAmount(
+      primary.debtBsFormatted,
+      fallback.debtBsFormatted,
+    ),
+    bcvRateDisplay: preferServerAmount(
+      primary.bcvRateDisplay,
+      fallback.bcvRateDisplay,
+    ),
+    accountStatus:
+      primary.accountStatus !== "Prospecto"
+        ? primary.accountStatus
+        : fallback.accountStatus,
+  };
+};
+
 export const mapApiPayBootstrapQuote = (
   payload: ApiPayBootstrapResponse,
   previous?: AccountQuote | null,
-): AccountQuote => ({
-  accountStatus: mapAccountStatus(payload.account_status),
-  serviceSuspended: previous?.serviceSuspended ?? false,
-  hasDebt: Boolean(payload.has_debt),
-  debtUsdFormatted: payload.debt_usd_formatted,
-  debtBsFormatted: payload.debt_bs_formatted,
-  bcvRateDisplay: payload.bcv_rate_display,
-  officeClosed: Boolean(payload.office_closed),
-  nextOpenLabel: payload.next_open_label,
-  planName: previous?.planName ?? null,
-  zone: previous?.zone ?? null,
-  periodLabel: previous?.periodLabel ?? null,
-  dueHint: payload.due_hint,
-  serviceLinked: previous?.serviceLinked ?? true,
-  billingSystem: previous?.billingSystem ?? null,
-  fechaCorte: previous?.fechaCorte ?? null,
-  suscripcion: previous?.suscripcion ?? null,
-  billingStale: Boolean(payload.billing_stale),
-  contractState: previous?.contractState ?? null,
-  contractStateLabel: previous?.contractStateLabel ?? null,
-  contractId: previous?.contractId ?? null,
-  pendingInvoices: previous?.pendingInvoices ?? [],
-});
+): AccountQuote => {
+  const fromPayload: AccountQuote = {
+    accountStatus: mapAccountStatus(payload.account_status),
+    serviceSuspended: previous?.serviceSuspended ?? false,
+    hasDebt: Boolean(payload.has_debt),
+    debtUsdFormatted: payload.debt_usd_formatted,
+    debtBsFormatted: payload.debt_bs_formatted,
+    bcvRateDisplay: payload.bcv_rate_display,
+    officeClosed: Boolean(payload.office_closed),
+    nextOpenLabel: payload.next_open_label,
+    planName: previous?.planName ?? null,
+    zone: previous?.zone ?? null,
+    periodLabel: previous?.periodLabel ?? null,
+    dueHint: payload.due_hint,
+    serviceLinked: previous?.serviceLinked ?? true,
+    billingSystem: previous?.billingSystem ?? null,
+    fechaCorte: previous?.fechaCorte ?? null,
+    suscripcion: previous?.suscripcion ?? null,
+    billingStale: Boolean(payload.billing_stale),
+    contractState: previous?.contractState ?? null,
+    contractStateLabel: previous?.contractStateLabel ?? null,
+    contractId: previous?.contractId ?? null,
+    pendingInvoices: previous?.pendingInvoices ?? [],
+  };
+
+  return mergeAccountQuoteAmounts(fromPayload, previous);
+};
 
 export const initialQuoteFromClientSession = (
   client: AppChannelSession["client"] | null | undefined,

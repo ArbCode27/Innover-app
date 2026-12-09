@@ -6,6 +6,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ScreenState } from "@/components/screen-state";
+import { fetchAccountQuote } from "@/features/customer/account-quote-gateway";
 import {
   buildPaymentInstructionsFromBootstrap,
   fetchPayBootstrap,
@@ -41,6 +42,11 @@ export const ConfirmBankScreen = () => {
     methodKey,
   ]);
 
+  const accountQuoteQuery = useQuery({
+    queryKey: ["account-quote"],
+    queryFn: () => fetchAccountQuote(),
+  });
+
   const bootstrapQuery = useQuery({
     queryKey: PAY_BOOTSTRAP_QUERY_KEY,
     queryFn: async () => {
@@ -58,6 +64,7 @@ export const ConfirmBankScreen = () => {
           bootstrapQuery.data,
           optionId,
           methodKey,
+          accountQuoteQuery.data ?? null,
         )
       : null) ??
     cachedInstructions ??
@@ -124,6 +131,11 @@ export const ConfirmBankScreen = () => {
                     <Text className="text-base font-semibold text-foreground">
                       {instructions.confirmAmountLabel}
                     </Text>
+                    {instructions.confirmAmountSecondary ? (
+                      <Text className="text-sm font-medium text-muted-foreground">
+                        {instructions.confirmAmountSecondary}
+                      </Text>
+                    ) : null}
                   </View>
                 </View>
               </CardContent>

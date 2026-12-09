@@ -1,11 +1,15 @@
 import {
   confirmAmountForMethod,
+  confirmAmountSecondaryForMethod,
   amountLineForMethod,
   formatPaymentUpdatedAtLabel,
   toPaymentMethodOption,
 } from "@/features/customer/payment-instructions-gateway";
 import { apiClient } from "@/lib/api-client";
-import { mapApiPayBootstrapQuote } from "@/lib/map-api-billing";
+import {
+  mapApiPayBootstrapQuote,
+  mergeAccountQuoteAmounts,
+} from "@/lib/map-api-billing";
 import type { ApiPaymentInstructionMethod } from "@/types/app-channel";
 import type {
   AccountQuote,
@@ -37,6 +41,7 @@ export const buildPaymentInstructionsFromBootstrap = (
   bootstrap: PayBootstrap,
   optionId: string,
   methodKey: PaymentMethodId,
+  fallbackQuote?: AccountQuote | null,
 ): PaymentInstructions | null => {
   const trimmedOptionId = optionId.trim();
   if (!trimmedOptionId) {
@@ -55,7 +60,8 @@ export const buildPaymentInstructionsFromBootstrap = (
     return null;
   }
 
-  return instructionsFromMethod(method, bootstrap.quote, methodKey, trimmedOptionId);
+  const quote = mergeAccountQuoteAmounts(bootstrap.quote, fallbackQuote);
+  return instructionsFromMethod(method, quote, methodKey, trimmedOptionId);
 };
 
 const instructionsFromMethod = (
@@ -86,6 +92,11 @@ const instructionsFromMethod = (
     methodTitle: String(method.title || "").trim() || methodKey,
     bankName: method.bank_name?.trim() || "",
     confirmAmountLabel: confirmAmountForMethod(quote, methodKey, currency),
+    confirmAmountSecondary: confirmAmountSecondaryForMethod(
+      quote,
+      methodKey,
+      currency,
+    ),
     amountLine,
     fields,
     updatedAtLabel: formatPaymentUpdatedAtLabel(method.updated_at),
@@ -121,35 +132,46 @@ export const seedPayBootstrapCaches = (
   queryClient: QueryClient,
   bootstrap: PayBootstrap,
 ) => {
-  queryClient.setQueryData(PAY_BOOTSTRAP_QUERY_KEY, bootstrap);
-  queryClient.setQueryData(["payment-method-options"], bootstrap.methods);
-  queryClient.setQueryData<AccountQuote>(["account-quote"], (previous) => ({
-    ...bootstrap.quote,
-    pendingInvoices:
-      previous?.pendingInvoices ?? bootstrap.quote.pendingInvoices,
-    planName: bootstrap.quote.planName ?? previous?.planName ?? null,
-    zone: bootstrap.quote.zone ?? previous?.zone ?? null,
-    serviceLinked: previous?.serviceLinked ?? bootstrap.quote.serviceLinked,
-    serviceSuspended:
-      previous?.serviceSuspended ?? bootstrap.quote.serviceSuspended,
-    billingSystem: previous?.billingSystem ?? bootstrap.quote.billingSystem,
-    fechaCorte: previous?.fechaCorte ?? bootstrap.quote.fechaCorte,
-    suscripcion: previous?.suscripcion ?? bootstrap.quote.suscripcion,
-    contractState: previous?.contractState ?? bootstrap.quote.contractState,
-    contractStateLabel:
-      previous?.contractStateLabel ?? bootstrap.quote.contractStateLabel,
-    contractId: previous?.contractId ?? bootstrap.quote.contractId,
-    periodLabel: previous?.periodLabel ?? bootstrap.quote.periodLabel,
-  }));
+  const previousQuote =
+    queryClient.getQueryData<AccountQuote>(["account-quote"]) ?? null;
+  const mergedQuote = mergeAccountQuoteAmounts(bootstrap.quote, previousQuote);
+  const bootstrapWithAmounts: PayBootstrap = {
+    ...bootstrap,
+    quote: mergedQuote,
+  };
 
-  for (const method of bootstrap.instructionMethods) {
+  queryClient.setQueryData(PAY_BOOTSTRAP_QUERY_KEY, bootstrapWithAmounts);
+  queryClient.setQueryData(
+    ["payment-method-options"],
+    bootstrapWithAmounts.methods,
+  );
+  queryClient.setQueryData<AccountQuote>(["account-quote"], {
+    ...mergedQuote,
+    pendingInvoices:
+      previousQuote?.pendingInvoices ?? mergedQuote.pendingInvoices,
+    planName: mergedQuote.planName ?? previousQuote?.planName ?? null,
+    zone: mergedQuote.zone ?? previousQuote?.zone ?? null,
+    serviceLinked: previousQuote?.serviceLinked ?? mergedQuote.serviceLinked,
+    serviceSuspended:
+      previousQuote?.serviceSuspended ?? mergedQuote.serviceSuspended,
+    billingSystem: previousQuote?.billingSystem ?? mergedQuote.billingSystem,
+    fechaCorte: previousQuote?.fechaCorte ?? mergedQuote.fechaCorte,
+    suscripcion: previousQuote?.suscripcion ?? mergedQuote.suscripcion,
+    contractState: previousQuote?.contractState ?? mergedQuote.contractState,
+    contractStateLabel:
+      previousQuote?.contractStateLabel ?? mergedQuote.contractStateLabel,
+    contractId: previousQuote?.contractId ?? mergedQuote.contractId,
+    periodLabel: previousQuote?.periodLabel ?? mergedQuote.periodLabel,
+  });
+
+  for (const method of bootstrapWithAmounts.instructionMethods) {
     const option = toPaymentMethodOption(method);
     if (!option) {
       continue;
     }
     const instructions = instructionsFromMethod(
       method,
-      bootstrap.quote,
+      mergedQuote,
       option.methodKey,
       option.optionId,
     );

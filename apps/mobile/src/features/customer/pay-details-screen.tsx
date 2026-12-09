@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { ScreenState } from "@/components/screen-state";
+import { fetchAccountQuote } from "@/features/customer/account-quote-gateway";
 import {
   buildPaymentInstructionsFromBootstrap,
   fetchPayBootstrap,
@@ -43,6 +44,11 @@ export const PayDetailsScreen = () => {
     methodKey,
   ]);
 
+  const accountQuoteQuery = useQuery({
+    queryKey: ["account-quote"],
+    queryFn: () => fetchAccountQuote(),
+  });
+
   const bootstrapQuery = useQuery({
     queryKey: PAY_BOOTSTRAP_QUERY_KEY,
     queryFn: async () => {
@@ -60,6 +66,7 @@ export const PayDetailsScreen = () => {
           bootstrapQuery.data,
           optionId,
           methodKey,
+          accountQuoteQuery.data ?? null,
         )
       : null) ??
     cachedInstructions ??

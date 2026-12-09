@@ -42,14 +42,15 @@ export const amountLineForMethod = (
   methodKey: PaymentMethodId,
   currency: string | null,
 ) => {
-  const usd = quote.debtUsdFormatted ?? "$0,00";
+  const usd = quote.debtUsdFormatted?.trim() || null;
   if (isUsdMethod(methodKey, currency)) {
-    return usd;
+    return usd ?? "—";
   }
-  if (quote.debtBsFormatted) {
-    return `${quote.debtBsFormatted} / ${usd}`;
+  const bs = quote.debtBsFormatted?.trim() || null;
+  if (bs && usd) {
+    return `${bs} / ${usd}`;
   }
-  return usd;
+  return bs ?? usd ?? "—";
 };
 
 export const confirmAmountForMethod = (
@@ -58,9 +59,30 @@ export const confirmAmountForMethod = (
   currency: string | null,
 ) => {
   if (isUsdMethod(methodKey, currency)) {
-    return quote.debtUsdFormatted ?? "$0,00";
+    return quote.debtUsdFormatted?.trim() || "—";
   }
-  return quote.debtBsFormatted ?? quote.debtUsdFormatted ?? "$0,00";
+  return (
+    quote.debtBsFormatted?.trim() ||
+    quote.debtUsdFormatted?.trim() ||
+    "—"
+  );
+};
+
+/** USD de apoyo cuando el monto principal del paso 2 es Bs. */
+export const confirmAmountSecondaryForMethod = (
+  quote: AccountQuote,
+  methodKey: PaymentMethodId,
+  currency: string | null,
+): string | null => {
+  if (isUsdMethod(methodKey, currency)) {
+    return null;
+  }
+  const bs = quote.debtBsFormatted?.trim() || null;
+  const usd = quote.debtUsdFormatted?.trim() || null;
+  if (bs && usd) {
+    return usd;
+  }
+  return null;
 };
 
 export const formatPaymentUpdatedAtLabel = (iso: string | null) => {
@@ -170,6 +192,11 @@ export const fetchPaymentInstructions = async (
     methodTitle: String(method.title || "").trim() || methodKey,
     bankName: method.bank_name?.trim() || "",
     confirmAmountLabel: confirmAmountForMethod(quote, methodKey, currency),
+    confirmAmountSecondary: confirmAmountSecondaryForMethod(
+      quote,
+      methodKey,
+      currency,
+    ),
     amountLine,
     fields,
     updatedAtLabel: formatPaymentUpdatedAtLabel(method.updated_at),

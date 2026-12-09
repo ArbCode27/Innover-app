@@ -127,7 +127,10 @@ export type PaymentInstructions = {
   methodKey: PaymentMethodId;
   methodTitle: string;
   bankName: string;
+  /** Monto principal (Bs en métodos locales; USD en Zelle/Binance/PayPal). */
   confirmAmountLabel: string;
+  /** USD de apoyo cuando el principal es Bs; null si no aplica. */
+  confirmAmountSecondary: string | null;
   amountLine: string;
   fields: PaymentCopyField[];
   updatedAtLabel: string;

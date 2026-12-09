@@ -193,8 +193,11 @@ para saldo Wispro, contratos, `crm_payments` y FAQ. No se fingen 200 de
 - **App:** `payment-instructions-gateway.ts` normaliza ambos shapes a
   `optionId` + `methodKey` (antes filtraba por `id === method_key` y descartaba
   SAE). La lista muestra todas las filas; el flujo de pago pasa `optionId` +
-  `methodKey`. Montos desde `/billing`; no inventa banco/RIF/teléfono ni
-  calcula Bs/tasa BCV. Empty state si `methods` viene vacío.
+  `methodKey`. Montos desde `/billing` / `account-quote`; no inventa banco/RIF/
+  teléfono ni calcula Bs/tasa BCV. Empty state si `methods` viene vacío.
+  **Defensa cliente:** si `pay-bootstrap` trae `debt_*_formatted` null pero
+  `account-quote` (home/billing) ya tiene los strings, el wizard coalese esos
+  montos (`mergeAccountQuoteAmounts`) y no pisa la cotización buena con null.
 - **Publicar en CRM:** Ajustes → Métodos de pago (activar + destino) y/o
   Bancos de SAE (importar → asignar a la franquicia del cliente → elegir
   `app_method` → completar pago móvil). Importar no publica.
