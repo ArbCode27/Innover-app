@@ -1,6 +1,7 @@
 import { AppProviders } from "@/app/providers";
 import { RootNavigator } from "@/app/navigation";
 import { navigationRef } from "@/app/navigation-ref";
+import { OfflineBanner } from "@/components/offline-banner";
 import { IncidentInAppBanner } from "@/features/supervisor/incident-in-app-banner";
 import {
   loadColorSchemePreference,
@@ -51,6 +52,7 @@ export const Root = () => {
             <NavigationContainer ref={navigationRef} theme={NAV_THEME[scheme]}>
               <RootNavigator />
             </NavigationContainer>
+            <OfflineBanner />
             <IncidentInAppBanner />
             {/* Host a pantalla completa: si no, el drawer queda flotando con hueco abajo. */}
             <View style={StyleSheet.absoluteFill} pointerEvents="box-none">

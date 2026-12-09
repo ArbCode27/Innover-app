@@ -37,6 +37,11 @@ import {
 import { useKeyboardHeight } from "@/features/chat/use-keyboard-height";
 import { useOutboundSend } from "@/features/chat/use-outbound-send";
 import { useVoiceRecorder } from "@/features/chat/use-voice-recorder";
+import { getIsOnline, useNetworkStore } from "@/lib/network";
+import {
+  CHAT_POLL_WHEN_OFFLINE_MS,
+  QUERY_STALE,
+} from "@/lib/query-policy";
 import { loadSession } from "@/lib/session-storage";
 import { noticeFromUnknown } from "@/lib/user-notice";
 import type { AppMessage, MessageMediaType, OutboundClientDraft } from "@/types/domain";
@@ -58,7 +63,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /** Realtime caído: poll incremental ≤3s mientras el chat está abierto. */
-const POLL_WHEN_OFFLINE_MS = 3_000;
 
 const sameSenderGroup = (left: AppMessage, right: AppMessage) =>
   left.type === right.type && left.senderType === right.senderType;
@@ -153,6 +157,7 @@ export const ChatScreen = () => {
   const isFocused = useIsFocused();
   const isLive = useChannelLiveStore((state) => state.isLive);
   const connectionStatus = useChannelLiveStore((state) => state.status);
+  const isOnline = useNetworkStore((state) => state.isOnline);
   const route = useRoute();
   const draft = useComposerStore((state) => state.draft);
   const setDraft = useComposerStore((state) => state.setDraft);
@@ -189,22 +194,21 @@ export const ChatScreen = () => {
     };
   }, [isFocused]);
 
-  const syncChatWithServer = React.useCallback(async () => {
-    if (!session) {
-      return;
-    }
-    await hydrateQueueIntoCache();
-    await catchUpChannel(queryClient, profile?.role);
-    await drainOutboundQueue();
-  }, [
-    drainOutboundQueue,
-    hydrateQueueIntoCache,
-    profile?.role,
-    queryClient,
-    session,
-  ]);
+  const syncChatWithServer = React.useCallback(
+    async (options?: { force?: boolean }) => {
+      if (!session) {
+        return;
+      }
+      await hydrateQueueIntoCache();
+      if (getIsOnline() || options?.force) {
+        await catchUpChannel(queryClient, { force: options?.force });
+        await drainOutboundQueue();
+      }
+    },
+    [drainOutboundQueue, hydrateQueueIntoCache, queryClient, session],
+  );
 
-  // Al enfocar / volver a foreground: sync + reconciliar cola local.
+  // Al enfocar / volver a foreground: sync con debounce (catchUp) + cola local.
   React.useEffect(() => {
     if (!isFocused || !session) {
       return;
@@ -236,10 +240,11 @@ export const ChatScreen = () => {
       return mergeChatSnapshot(current, snapshot, { replace: afterId <= 0 });
     },
     enabled: Boolean(session),
-    staleTime: isLive ? 60_000 : 2_000,
+    staleTime: isLive ? QUERY_STALE.chatLive : QUERY_STALE.chatPolling,
     refetchOnMount: false,
-    refetchOnReconnect: !isLive,
-    refetchInterval: isLive || !isFocused ? false : POLL_WHEN_OFFLINE_MS,
+    refetchOnReconnect: isOnline && !isLive,
+    refetchInterval:
+      isLive || !isFocused || !isOnline ? false : CHAT_POLL_WHEN_OFFLINE_MS,
   });
 
   // Tras GET de campo: subir conversation + realtime al contexto de auth.
@@ -551,7 +556,7 @@ export const ChatScreen = () => {
               refreshing={pullRefreshing}
               onRefresh={() => {
                 setPullRefreshing(true);
-                void syncChatWithServer().finally(() => {
+                void syncChatWithServer({ force: true }).finally(() => {
                   setPullRefreshing(false);
                 });
               }}

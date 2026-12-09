@@ -22,6 +22,7 @@ import {
   organizationDisplayName,
   organizationLegalDisplayName,
 } from "@/lib/map-api-organization";
+import { QUERY_STALE } from "@/lib/query-policy";
 import { noticeFromUnknown } from "@/lib/user-notice";
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react-native";
@@ -70,11 +71,13 @@ export const CustomerContractScreen = () => {
     queryKey: ["contract-snapshot"],
     queryFn: fetchContractSnapshot,
     initialData: () => initialContractFromClientSession(session?.client),
+    staleTime: QUERY_STALE.contract,
   });
   const quoteQuery = useQuery({
     queryKey: ["account-quote"],
     queryFn: () => fetchAccountQuote(),
     initialData: () => initialQuoteFromClientSession(session?.client),
+    staleTime: QUERY_STALE.billing,
   });
 
   const contract = contractQuery.data;

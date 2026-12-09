@@ -13,6 +13,7 @@ import {
   PaymentStepHeader,
 } from "@/features/customer/payment-chrome";
 import { mergeAccountQuoteAmounts } from "@/lib/map-api-billing";
+import { QUERY_STALE } from "@/lib/query-policy";
 import type { AccountQuote, PaymentMethodId, PaymentMethodOption } from "@/types/domain";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -53,6 +54,7 @@ export const PaymentMethodScreen = () => {
   const accountQuoteQuery = useQuery({
     queryKey: ["account-quote"],
     queryFn: () => fetchAccountQuote(),
+    staleTime: QUERY_STALE.billing,
   });
 
   const bootstrapQuery = useQuery({
@@ -64,6 +66,7 @@ export const PaymentMethodScreen = () => {
       seedPayBootstrapCaches(queryClient, bootstrap);
       return bootstrap;
     },
+    staleTime: QUERY_STALE.payBootstrap,
   });
 
   const handleSelect = (option: PaymentMethodOption) => {

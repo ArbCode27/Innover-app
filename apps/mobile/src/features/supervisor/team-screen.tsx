@@ -17,6 +17,7 @@ import {
   type TeamDateFilter,
 } from "@/features/supervisor/ticket-scope";
 import { useTechnicianCasosRealtime } from "@/features/technician/use-casos-realtime";
+import { QUERY_STALE } from "@/lib/query-policy";
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { RefreshControl, View } from "react-native";
@@ -34,6 +35,7 @@ export const SupervisorTeamScreen = () => {
     queryKey: ["supervisor-team", profile?.userId],
     queryFn: () => fetchTeamSnapshot(profile),
     enabled: profile?.role === "supervisor",
+    staleTime: QUERY_STALE.fieldQueue,
   });
 
   const handleRefresh = React.useCallback(async () => {

@@ -42,6 +42,7 @@ import {
   technicianQueueKey,
   technicianResolvedKey,
 } from "@/features/technician/use-casos-realtime";
+import { QUERY_STALE } from "@/lib/query-policy";
 import { toUserFacingMessage } from "@/lib/user-facing-error";
 import { cn } from "@/lib/utils";
 import type { AppCaso } from "@/types/domain";
@@ -137,6 +138,7 @@ export const TechnicianCaseScreen = () => {
     queryFn: () => fetchTechnicianCaso(profile, casoId),
     enabled: Boolean(employeeId && casoId),
     initialData: initialCaso,
+    staleTime: QUERY_STALE.fieldCaso,
   });
 
   const closeMutation = useMutation({

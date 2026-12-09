@@ -36,14 +36,19 @@ para saldo Wispro, contratos, `crm_payments` y FAQ. No se fingen 200 de
   Reenviar reutiliza el mismo id; `duplicate:true` / mismo `message.id` →
   delivered sin segunda burbuja. Tras timeout se hace catch-up por
   `client_message_id`; si no está en CRM la burbuja queda `failed` + Reenviar.
-  Prefetch + caché persistida (AsyncStorage) para
-  `home`/`pay-bootstrap`/`billing`/`contracts`/`tickets`/`payments`.
+  Prefetch lean al login: solo `home`; el resto con `ensureQueryData` en idle
+  si está stale. Caché persistida (AsyncStorage, 24 h) para
+  `home`/`pay-bootstrap`/`billing`/`contracts`/`tickets`/`payments`/
+  `chat-snapshot` (últimos ~120 msgs) / colas técnico-supervisor.
+  NetInfo ↔ React Query `onlineManager`; banner offline; `networkMode:
+  offlineFirst`. Catch-up de chat con debounce (~20 s) y sin invalidar tickets.
 - **Realtime:** cliente Supabase con `login.realtime` (`setAuth(access_token)`,
   `persistSession: false`). Canal `app:{conversationId}:{channelKey}`. Catch-up
-  `GET /messages?after_id=` al enfocar el chat, foreground y `CHANNEL_ERROR`.
-  Si Realtime cae, poll REST cada 3 s **solo delta** (`after_id`) mientras el
-  chat está abierto. Al volver a foreground se renueva el JWT si faltan
-  &lt; 10 min y se resubscribe.
+  `GET /messages?after_id=` al enfocar el chat, foreground y `CHANNEL_ERROR`
+  (solo delta; tickets se invalidan por Realtime/push de tickets, no por chat).
+  Si Realtime cae, poll REST cada ~8 s **solo delta** (`after_id`) mientras el
+  chat está abierto y hay red. Al volver a foreground se renueva el JWT si
+  faltan &lt; 10 min y se resubscribe.
 - **Campo (technician/supervisor):** login deja `conversation`/`realtime`
   null; el primer `GET /api/app/technician/messages` (o
   `GET /api/app/realtime-token`) crea el hilo `technician_app` y persiste

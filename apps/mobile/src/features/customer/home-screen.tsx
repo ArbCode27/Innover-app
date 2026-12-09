@@ -52,6 +52,7 @@ import {
 import { fetchCustomerTicket } from "@/features/customer/ticket-gateway";
 import { TicketStageStepper } from "@/features/customer/ticket-stage-stepper";
 import { organizationLegalDisplayName } from "@/lib/map-api-organization";
+import { QUERY_STALE } from "@/lib/query-policy";
 import { noticeFromUnknown } from "@/lib/user-notice";
 import { cn } from "@/lib/utils";
 import { displayTicketStatus } from "@/features/customer/ticket-status-badge";
@@ -208,6 +209,7 @@ export const CustomerHomeScreen = () => {
       return bootstrap;
     },
     enabled: Boolean(profile),
+    staleTime: QUERY_STALE.home,
     // Semilla de sesión/caché: pintar ya y revalidar en background.
     initialDataUpdatedAt: 0,
     initialData: () => {
@@ -244,6 +246,7 @@ export const CustomerHomeScreen = () => {
   const faqQuery = useQuery({
     queryKey: ["customer-faq-preview"],
     queryFn: fetchHomeFaqPreview,
+    staleTime: QUERY_STALE.faq,
   });
 
   const handleOpenPay = React.useCallback(() => {

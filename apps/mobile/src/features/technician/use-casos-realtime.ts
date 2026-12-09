@@ -1,5 +1,6 @@
 import { useAuthSession } from "@/features/auth/auth-session";
 import { useChannelLiveStore } from "@/features/chat/channel-live-store";
+import { getIsOnline } from "@/lib/network";
 import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { AppState } from "react-native";
@@ -37,7 +38,7 @@ export const useTechnicianCasosRealtime = (employeeId: string | null) => {
     }
 
     const timer = setInterval(() => {
-      if (AppState.currentState !== "active") {
+      if (AppState.currentState !== "active" || !getIsOnline()) {
         return;
       }
       if (session?.role === "technician") {

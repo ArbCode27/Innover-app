@@ -11,6 +11,7 @@ import { ScreenState } from "@/components/screen-state";
 import { useAuthSession } from "@/features/auth/auth-session";
 import { fetchFaqItems } from "@/features/customer/faq-gateway";
 import { organizationDisplayName } from "@/lib/map-api-organization";
+import { QUERY_STALE } from "@/lib/query-policy";
 import type { FaqItem } from "@/types/domain";
 import { useRoute, type RouteProp } from "@react-navigation/native";
 import { useQuery } from "@tanstack/react-query";
@@ -68,6 +69,7 @@ export const CustomerFaqScreen = () => {
   const faqQuery = useQuery({
     queryKey: ["customer-faq"],
     queryFn: fetchFaqItems,
+    staleTime: QUERY_STALE.faq,
   });
 
   const [openId, setOpenId] = React.useState<string | null>(requestedId);

@@ -28,9 +28,9 @@ export const findByClientMessageId = (
 const recoverByClientMessageId = async (
   queryClient: QueryClient,
   draft: OutboundClientDraft,
-  role: string | null | undefined,
+  _role: string | null | undefined,
 ): Promise<AppMessage | null> => {
-  await catchUpChannel(queryClient, role);
+  await catchUpChannel(queryClient, { force: true });
   const snapshot = queryClient.getQueryData<ChatSnapshot>(CHAT_QUERY_KEY);
   if (!snapshot) {
     return null;

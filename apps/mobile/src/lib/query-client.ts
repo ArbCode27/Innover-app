@@ -4,11 +4,12 @@ import { QueryClient } from "@tanstack/react-query";
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 1000 * 60 * 3, // 3 min de frescura: navegación instantánea entre pestañas sin skeletons
-      gcTime: 1000 * 60 * 30, // 30 min en memoria (debe ser >= maxAge del persist)
+      staleTime: 1000 * 60 * 3, // default; features afinan con QUERY_STALE
+      gcTime: 1000 * 60 * 60 * 24, // alineado al maxAge del persist (24 h)
       refetchOnWindowFocus: false, // En móvil no queremos refetch cada vez que se minimiza/maximiza
-      refetchOnReconnect: true,
+      refetchOnReconnect: true, // onlineManager + NetInfo; no dispara si offline
       refetchOnMount: false, // Reutilizar datos en caché sin bloqueo si están frescos
+      networkMode: "offlineFirst",
       retry: (failureCount, error) => {
         // Timeout: no reintentar (evitar ~24s de skeleton). El usuario toca Reintentar.
         if (error instanceof TimeoutError) {

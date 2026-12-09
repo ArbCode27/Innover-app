@@ -391,12 +391,17 @@ const throttleInvalidate = (
   };
 };
 
+/** Solo keys de ticket del abonado — no home/billing/chat. */
 const refreshCustomerTicketQueries = (queryClient: QueryClient) => {
   void queryClient.invalidateQueries({ queryKey: ["customer-tickets"] });
   void queryClient.invalidateQueries({ queryKey: ["customer-open-ticket"] });
   void queryClient.invalidateQueries({ queryKey: ["customer-ticket"] });
 };
 
+/**
+ * Colas de campo al evento Realtime/push.
+ * No toca metrics/incidents (staleTime propio + pull-to-refresh).
+ */
 const refreshFieldTicketQueries = (queryClient: QueryClient) => {
   void queryClient.invalidateQueries({ queryKey: ["technician-queue"] });
   void queryClient.invalidateQueries({ queryKey: ["technician-resolved"] });
@@ -405,8 +410,6 @@ const refreshFieldTicketQueries = (queryClient: QueryClient) => {
   void queryClient.invalidateQueries({
     queryKey: ["supervisor-technician-queue"],
   });
-  void queryClient.invalidateQueries({ queryKey: ["supervisor-metrics"] });
-  void queryClient.invalidateQueries({ queryKey: ["supervisor-tickets"] });
 };
 
 const scheduleCustomerTicketRefresh = throttleInvalidate(refreshCustomerTicketQueries);

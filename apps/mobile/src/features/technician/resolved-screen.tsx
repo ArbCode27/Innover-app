@@ -12,6 +12,7 @@ import {
   technicianResolvedKey,
   useTechnicianCasosRealtime,
 } from "@/features/technician/use-casos-realtime";
+import { QUERY_STALE } from "@/lib/query-policy";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { CompositeNavigationProp } from "@react-navigation/native";
 import { useNavigation } from "@react-navigation/native";
@@ -38,6 +39,7 @@ export const TechnicianResolvedScreen = () => {
     queryKey: technicianResolvedKey(employeeId),
     queryFn: () => fetchTechnicianResolved(profile),
     enabled: Boolean(employeeId),
+    staleTime: QUERY_STALE.fieldQueue,
   });
 
   const handleRefresh = React.useCallback(async () => {

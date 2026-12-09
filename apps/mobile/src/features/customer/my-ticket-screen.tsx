@@ -27,6 +27,7 @@ import {
 } from "@/features/customer/ticket-gateway";
 import { TicketStageStepper } from "@/features/customer/ticket-stage-stepper";
 import { organizationDisplayName } from "@/lib/map-api-organization";
+import { QUERY_STALE } from "@/lib/query-policy";
 import { noticeFromUnknown } from "@/lib/user-notice";
 import { displayTicketStatus } from "@/features/customer/ticket-status-badge";
 import type { AppCaso } from "@/types/domain";
@@ -59,6 +60,7 @@ export const CustomerMyTicketScreen = () => {
     queryKey: customerTicketsQueryKey(profile?.userId),
     queryFn: () => fetchCustomerTickets(),
     enabled: Boolean(profile),
+    staleTime: QUERY_STALE.customerTickets,
     initialData: () => {
       const openTicket = queryClient.getQueryData<AppCaso | null>(
         customerOpenTicketQueryKey(profile?.userId),
@@ -76,6 +78,7 @@ export const CustomerMyTicketScreen = () => {
     queryKey: ["customer-ticket", listedTicket?.id],
     queryFn: () => fetchCustomerTicket(listedTicket?.id ?? ""),
     enabled: Boolean(listedTicket?.id),
+    staleTime: QUERY_STALE.customerTickets,
     initialData: () => listedTicket ?? undefined,
     // Soft refresh: no tumbar la UI si el detalle tarda o hace timeout.
     placeholderData: (previous) => previous ?? listedTicket ?? undefined,

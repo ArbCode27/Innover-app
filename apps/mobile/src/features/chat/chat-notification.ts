@@ -47,7 +47,7 @@ export const shouldAlertForIncomingChat = () =>
   !useChatFocusStore.getState().isChatFocused;
 
 export const handleChatPushReceived = async (queryClient: QueryClient) => {
-  await catchUpChannel(queryClient);
+  await catchUpChannel(queryClient, { force: true });
 };
 
 export const handleChatPushResponse = async (
@@ -57,7 +57,7 @@ export const handleChatPushResponse = async (
   const parsed = readChatPushData(data);
   const inbound = handleInboundPush(parsed);
   if (inbound.shouldRefreshChat) {
-    await catchUpChannel(queryClient);
+    await catchUpChannel(queryClient, { force: true });
   }
   if (isChatMessagePush(parsed)) {
     openInboxChat();

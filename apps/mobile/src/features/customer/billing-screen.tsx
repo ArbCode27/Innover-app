@@ -25,6 +25,7 @@ import {
   paymentRecordStatusLabel,
 } from "@/features/customer/payments-gateway";
 import { organizationDisplayName } from "@/lib/map-api-organization";
+import { QUERY_STALE } from "@/lib/query-policy";
 import { noticeFromUnknown } from "@/lib/user-notice";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -52,11 +53,13 @@ export const CustomerBillingScreen = () => {
     queryKey: ["account-quote"],
     queryFn: () => fetchAccountQuote(),
     initialData: () => initialQuoteFromClientSession(session?.client),
+    staleTime: QUERY_STALE.billing,
   });
 
   const paymentsQuery = useQuery({
     queryKey: ["customer-payments"],
     queryFn: fetchCustomerPayments,
+    staleTime: QUERY_STALE.payments,
   });
 
   const quote = quoteQuery.data;

@@ -86,7 +86,7 @@ export const useAppChannelRealtime = () => {
         return;
       }
 
-      void catchUpChannel(queryClient, current.role);
+      void catchUpChannel(queryClient);
 
       const realtime = current.realtime;
       if (!realtime) {
@@ -294,7 +294,7 @@ export const useAppChannelRealtime = () => {
           markLive(status);
           if (!didCatchUpOnSubscribe) {
             didCatchUpOnSubscribe = true;
-            void catchUpChannel(queryClient, sessionRef.current?.role);
+            void catchUpChannel(queryClient);
           }
           return;
         }
@@ -302,7 +302,7 @@ export const useAppChannelRealtime = () => {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           markOffline(status);
           if (reconnectAttemptRef.current === 0) {
-            void catchUpChannel(queryClient, sessionRef.current?.role);
+            void catchUpChannel(queryClient, { force: true });
           }
           scheduleReconnect(status);
           return;
