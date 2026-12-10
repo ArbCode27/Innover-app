@@ -17,10 +17,14 @@ export const QUERY_STALE = {
   payments: 1000 * 60 * 5,
   /** Tickets abonado. */
   customerTickets: 1000 * 60 * 2,
-  /** Cola de campo. */
+  /** Cola de campo (técnico / equipo supervisor). */
   fieldQueue: 1000 * 60,
   fieldCaso: 1000 * 30,
   supervisorMetrics: 1000 * 60 * 3,
+  /** Prefetch de rangos de métricas en background. */
+  supervisorMetricsPrefetch: 1000 * 60 * 5,
+  supervisorIncidents: 1000 * 60,
+  supervisorTicketDetail: 1000 * 60,
   /** Chat: largo si Realtime live; corto si solo poll. */
   chatLive: 1000 * 60 * 10,
   chatPolling: 1000 * 15,

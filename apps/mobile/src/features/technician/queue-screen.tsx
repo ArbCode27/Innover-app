@@ -13,10 +13,7 @@ import {
   fetchTechnicianQueue,
   TECHNICIAN_QUEUE_PAGE_SIZE,
 } from "@/features/technician/technician-gateway";
-import {
-  technicianQueueKey,
-  useTechnicianCasosRealtime,
-} from "@/features/technician/use-casos-realtime";
+import { technicianQueueKey } from "@/features/technician/use-casos-realtime";
 import { QUERY_STALE } from "@/lib/query-policy";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { CompositeNavigationProp } from "@react-navigation/native";
@@ -39,13 +36,12 @@ export const TechnicianQueueScreen = () => {
   const [page, setPage] = React.useState(0);
   const [isPullRefreshing, setIsPullRefreshing] = React.useState(false);
 
-  useTechnicianCasosRealtime(employeeId);
-
   const queueQuery = useQuery({
     queryKey: technicianQueueKey(employeeId),
     queryFn: () => fetchTechnicianQueue(profile),
     enabled: Boolean(employeeId),
     staleTime: QUERY_STALE.fieldQueue,
+    placeholderData: (previous) => previous,
   });
 
   const handleRefresh = React.useCallback(async () => {

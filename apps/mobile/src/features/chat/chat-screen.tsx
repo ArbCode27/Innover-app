@@ -3,17 +3,10 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { ScreenState } from "@/components/screen-state";
 import { useAuthSession } from "@/features/auth/auth-session";
-import { fetchConversationSnapshot } from "@/features/chat/app-chat-gateway";
+import { loadMergedChatSnapshot } from "@/features/chat/app-chat-gateway";
 import { catchUpChannel } from "@/features/chat/catch-up";
-import {
-  CHAT_QUERY_KEY,
-  lastPersistedMessageId,
-  mergeChatSnapshot,
-} from "@/features/chat/chat-cache";
-import {
-  connectionStatusLabel,
-  useChannelLiveStore,
-} from "@/features/chat/channel-live-store";
+import { CHAT_QUERY_KEY } from "@/features/chat/chat-cache";
+import { useChannelLiveStore } from "@/features/chat/channel-live-store";
 import type { ChatSnapshot } from "@/types/app-channel";
 import { useChatFocusStore } from "@/features/chat/chat-focus-store";
 import { ChatComposer } from "@/features/chat/chat-composer";
@@ -37,6 +30,7 @@ import {
 import { useKeyboardHeight } from "@/features/chat/use-keyboard-height";
 import { useOutboundSend } from "@/features/chat/use-outbound-send";
 import { useVoiceRecorder } from "@/features/chat/use-voice-recorder";
+import { ApiError, TimeoutError } from "@/lib/api-client";
 import { getIsOnline, useNetworkStore } from "@/lib/network";
 import {
   CHAT_POLL_WHEN_OFFLINE_MS,
@@ -156,7 +150,6 @@ export const ChatScreen = () => {
   const queryClient = useQueryClient();
   const isFocused = useIsFocused();
   const isLive = useChannelLiveStore((state) => state.isLive);
-  const connectionStatus = useChannelLiveStore((state) => state.status);
   const isOnline = useNetworkStore((state) => state.isOnline);
   const route = useRoute();
   const draft = useComposerStore((state) => state.draft);
@@ -229,15 +222,8 @@ export const ChatScreen = () => {
   const snapshotQuery = useQuery({
     queryKey: CHAT_QUERY_KEY,
     queryFn: async () => {
-      // Poll / refetch solo pide delta (`after_id`); el GET inicial trae el hilo.
       const current = queryClient.getQueryData<ChatSnapshot>(CHAT_QUERY_KEY);
-      const afterId = current
-        ? lastPersistedMessageId(current.messages)
-        : 0;
-      const snapshot = await fetchConversationSnapshot(
-        afterId > 0 ? afterId : undefined,
-      );
-      return mergeChatSnapshot(current, snapshot, { replace: afterId <= 0 });
+      return loadMergedChatSnapshot(current);
     },
     enabled: Boolean(session),
     staleTime: isLive ? QUERY_STALE.chatLive : QUERY_STALE.chatPolling,
@@ -245,7 +231,25 @@ export const ChatScreen = () => {
     refetchOnReconnect: isOnline && !isLive,
     refetchInterval:
       isLive || !isFocused || !isOnline ? false : CHAT_POLL_WHEN_OFFLINE_MS,
+    // Cold start: un reintento silencioso ante timeout (el global no reintenta).
+    retry: (failureCount, error) => {
+      if (error instanceof TimeoutError) {
+        return failureCount < 1;
+      }
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+        return false;
+      }
+      return failureCount < 1;
+    },
+    placeholderData: (previous) => previous,
   });
+
+  const hasSnapshot = Boolean(snapshotQuery.data);
+  const showChatLoading =
+    !hasSnapshot &&
+    (snapshotQuery.isPending || snapshotQuery.isFetching);
+  const showBlockingError =
+    snapshotQuery.isError && !hasSnapshot && !snapshotQuery.isFetching;
 
   // Tras GET de campo: subir conversation + realtime al contexto de auth.
   React.useEffect(() => {
@@ -496,27 +500,36 @@ export const ChatScreen = () => {
         Platform.OS === "android" ? { paddingBottom: keyboardHeight } : undefined
       }
     >
-      {connectionStatus !== "live" && session ? (
-        <View className="px-4 pt-3">
-          <Alert icon={Radio}>
-            <AlertTitle>{connectionStatusLabel(connectionStatus)}</AlertTitle>
-            <AlertDescription>
-              {connectionStatus === "connecting" ||
-              connectionStatus === "reconnecting"
-                ? "Estamos abriendo el canal en tiempo real. Los mensajes nuevos pueden tardar un momento."
-                : "No hay canal en vivo ahora. El chat se actualiza cada poco mientras reintentamos la conexión."}
-            </AlertDescription>
-          </Alert>
-        </View>
-      ) : null}
-
       {humanMode ? (
         <HumanModeNotice isFieldRole={isFieldRole} />
       ) : null}
 
+      {snapshotQuery.isError && hasSnapshot ? (
+        <View className="px-4 pt-2">
+          <Alert icon={Radio}>
+            <AlertTitle>No se pudo actualizar</AlertTitle>
+            <AlertDescription>
+              Se muestra el hilo guardado. Toca Reintentar o baja para refrescar.
+            </AlertDescription>
+            <View className="mt-2 pl-6">
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={() => {
+                  void snapshotQuery.refetch();
+                }}
+                accessibilityLabel="Reintentar actualizar chat"
+              >
+                <Text>Reintentar</Text>
+              </Button>
+            </View>
+          </Alert>
+        </View>
+      ) : null}
+
       <ScreenState
-        isLoading={snapshotQuery.isPending}
-        isEmpty={!snapshotQuery.isPending && rows.length === 0}
+        isLoading={showChatLoading}
+        isEmpty={!showChatLoading && !showBlockingError && rows.length === 0}
         emptyTitle={isFieldRole ? "Sin mensajes con oficina" : "Sin mensajes"}
         emptyDescription={
           isFieldRole
@@ -524,7 +537,7 @@ export const ChatScreen = () => {
             : "Escribe para empezar la conversación."
         }
         errorNotice={
-          snapshotQuery.isError
+          showBlockingError
             ? noticeFromUnknown(
                 snapshotQuery.error,
                 "No se pudo abrir el chat",

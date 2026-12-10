@@ -16,7 +16,7 @@ import {
   teamDateFilterLabel,
   type TeamDateFilter,
 } from "@/features/supervisor/ticket-scope";
-import { useTechnicianCasosRealtime } from "@/features/technician/use-casos-realtime";
+import { supervisorTeamKey } from "@/features/technician/use-casos-realtime";
 import { QUERY_STALE } from "@/lib/query-policy";
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
@@ -29,13 +29,12 @@ export const SupervisorResolvedScreen = () => {
   const [technicianKey, setTechnicianKey] = React.useState<string | null>(null);
   const [isPullRefreshing, setIsPullRefreshing] = React.useState(false);
 
-  useTechnicianCasosRealtime(profile?.supervisorId ?? "supervisor-resolved");
-
   const snapshotQuery = useQuery({
-    queryKey: ["supervisor-team", profile?.userId],
+    queryKey: supervisorTeamKey(profile?.userId),
     queryFn: () => fetchTeamSnapshot(profile),
     enabled: profile?.role === "supervisor",
     staleTime: QUERY_STALE.fieldQueue,
+    placeholderData: (previous) => previous,
   });
 
   const handleRefresh = React.useCallback(async () => {

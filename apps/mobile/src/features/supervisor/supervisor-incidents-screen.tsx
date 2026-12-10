@@ -24,6 +24,7 @@ import {
 } from "@/features/supervisor/incidents-gateway";
 import { useSupervisorIncidentsRealtime } from "@/features/supervisor/use-supervisor-incidents-realtime";
 import { safeHaptics } from "@/lib/haptics";
+import { QUERY_STALE } from "@/lib/query-policy";
 import { cn } from "@/lib/utils";
 import type {
   PonDisconnectedClient,
@@ -756,7 +757,8 @@ export const SupervisorIncidentsScreen = () => {
         status: selectedStatus,
       }),
     enabled: profile?.role === "supervisor",
-    staleTime: 60_000,
+    staleTime: QUERY_STALE.supervisorIncidents,
+    placeholderData: (previous) => previous,
   });
 
   const handleManualRefresh = async () => {

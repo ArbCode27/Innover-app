@@ -16,23 +16,38 @@ export const technicianCasoKey = (
   casoId: string | undefined,
 ) => ["technician-caso", employeeId, casoId] as const;
 
+export const supervisorTeamKey = (userId: string | null | undefined) =>
+  ["supervisor-team", userId] as const;
+
+export const supervisorTicketKey = (
+  userId: string | null | undefined,
+  casoId: string | undefined,
+) => ["supervisor-ticket", userId, casoId] as const;
+
 /**
- * Refresco de colas de campo.
- * Los eventos de `field_tickets` llegan por el canal JWT de
- * `useAppChannelRealtime`. Aquí solo hacemos polling de respaldo
- * cuando realtime no está live.
+ * Un solo poll de respaldo para colas de campo (técnico / supervisor).
+ * Montar desde SessionServices — no desde cada tab — para evitar intervalos duplicados.
+ * Con Realtime live, `useAppChannelRealtime` ya invalida las queries.
  */
-export const useTechnicianCasosRealtime = (employeeId: string | null) => {
+export const useFieldQueuePollBackup = () => {
   const queryClient = useQueryClient();
-  const { session } = useAuthSession();
+  const { session, profile } = useAuthSession();
   const isLive = useChannelLiveStore((state) => state.isLive);
+  const role = profile?.role;
+  const enabled =
+    role === "technician" || role === "supervisor"
+      ? Boolean(
+          role === "technician"
+            ? profile?.technicianId
+            : profile?.supervisorId || profile?.userId,
+        )
+      : false;
 
   React.useEffect(() => {
-    if (!employeeId) {
+    if (!enabled) {
       return;
     }
 
-    // Con realtime live, useAppChannelRealtime ya invalida las queries.
     if (isLive && session?.realtime) {
       return;
     }
@@ -41,10 +56,12 @@ export const useTechnicianCasosRealtime = (employeeId: string | null) => {
       if (AppState.currentState !== "active" || !getIsOnline()) {
         return;
       }
-      if (session?.role === "technician") {
+      if (role === "technician") {
         void queryClient.invalidateQueries({ queryKey: ["technician-queue"] });
-        void queryClient.invalidateQueries({ queryKey: ["technician-resolved"] });
-      } else if (session?.role === "supervisor") {
+        void queryClient.invalidateQueries({
+          queryKey: ["technician-resolved"],
+        });
+      } else if (role === "supervisor") {
         void queryClient.invalidateQueries({ queryKey: ["supervisor-team"] });
       }
     }, 60_000);
@@ -52,5 +69,13 @@ export const useTechnicianCasosRealtime = (employeeId: string | null) => {
     return () => {
       clearInterval(timer);
     };
-  }, [employeeId, isLive, queryClient, session?.realtime, session?.role]);
+  }, [enabled, isLive, queryClient, role, session?.realtime]);
+};
+
+/**
+ * @deprecated El poll vive en `useFieldQueuePollBackup` (SessionServices).
+ * No-op para no duplicar intervalos si alguna pantalla aún lo importa.
+ */
+export const useTechnicianCasosRealtime = (_employeeId: string | null) => {
+  // Poll único: useFieldQueuePollBackup
 };

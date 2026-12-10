@@ -14,6 +14,8 @@ import {
   summarizeTeamMetrics,
 } from "@/features/supervisor/metrics-summary";
 import { fetchSupervisorMetrics } from "@/features/supervisor/supervisor-gateway";
+import { getIsOnline } from "@/lib/network";
+import { QUERY_STALE } from "@/lib/query-policy";
 import {
   keepPreviousData,
   useQuery,
@@ -42,12 +44,17 @@ export const SupervisorMetricsScreen = () => {
     queryFn: () => fetchSupervisorMetrics(profile, range),
     enabled: profile?.role === "supervisor",
     placeholderData: keepPreviousData,
-    staleTime: 1000 * 60 * 3,
+    staleTime: QUERY_STALE.supervisorMetrics,
   });
 
   // Pre-cargar los otros rangos en segundo plano tras cargar el rango principal
   React.useEffect(() => {
-    if (profile?.role !== "supervisor" || !metricsQuery.isSuccess) return;
+    if (profile?.role !== "supervisor" || !metricsQuery.isSuccess) {
+      return;
+    }
+    if (!getIsOnline()) {
+      return;
+    }
     const otherRanges: MetricsRange[] =
       range === "7d"
         ? ["today", "30d"]
@@ -58,7 +65,7 @@ export const SupervisorMetricsScreen = () => {
       void queryClient.prefetchQuery({
         queryKey: ["supervisor-metrics", profile?.userId, r],
         queryFn: () => fetchSupervisorMetrics(profile, r),
-        staleTime: 1000 * 60 * 5,
+        staleTime: QUERY_STALE.supervisorMetricsPrefetch,
       });
     }
   }, [profile, range, queryClient, metricsQuery.isSuccess]);

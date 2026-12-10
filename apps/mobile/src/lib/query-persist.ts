@@ -29,8 +29,8 @@ const PERSISTABLE_ROOT_KEYS = new Set([
   "technician-resolved",
   "technician-caso",
   "supervisor-team",
+  "supervisor-ticket",
   "supervisor-technician-queue",
-  "supervisor-tickets",
   "supervisor-metrics",
   "supervisor-incidents",
 ]);

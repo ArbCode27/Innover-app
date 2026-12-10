@@ -8,10 +8,7 @@ import { ScreenState } from "@/components/screen-state";
 import { useAuthSession } from "@/features/auth/auth-session";
 import { QueueTicketCard } from "@/features/technician/queue-ticket-card";
 import { fetchTechnicianResolved } from "@/features/technician/technician-gateway";
-import {
-  technicianResolvedKey,
-  useTechnicianCasosRealtime,
-} from "@/features/technician/use-casos-realtime";
+import { technicianResolvedKey } from "@/features/technician/use-casos-realtime";
 import { QUERY_STALE } from "@/lib/query-policy";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { CompositeNavigationProp } from "@react-navigation/native";
@@ -33,13 +30,12 @@ export const TechnicianResolvedScreen = () => {
   const employeeId = profile?.technicianId ?? null;
   const [isPullRefreshing, setIsPullRefreshing] = React.useState(false);
 
-  useTechnicianCasosRealtime(employeeId);
-
   const resolvedQuery = useQuery({
     queryKey: technicianResolvedKey(employeeId),
     queryFn: () => fetchTechnicianResolved(profile),
     enabled: Boolean(employeeId),
     staleTime: QUERY_STALE.fieldQueue,
+    placeholderData: (previous) => previous,
   });
 
   const handleRefresh = React.useCallback(async () => {

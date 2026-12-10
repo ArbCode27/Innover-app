@@ -1,4 +1,8 @@
-import { visibleMessageType } from "@/features/chat/chat-cache";
+import {
+  lastPersistedMessageId,
+  mergeChatSnapshot,
+  visibleMessageType,
+} from "@/features/chat/chat-cache";
 import { isValidClientMessageId } from "@/features/chat/client-message-id";
 import { apiClient } from "@/lib/api-client";
 import {
@@ -76,6 +80,20 @@ export const fetchConversationSnapshot = async (
       .filter((message) => visibleMessageType(message.type))
       .map(mapApiMessage),
   };
+};
+
+/**
+ * QueryFn compartida (pantalla + prefetch + catch-up).
+ * Usa delta `after_id` si ya hay hilo en caché; si no, GET completo.
+ */
+export const loadMergedChatSnapshot = async (
+  current?: ChatSnapshot,
+): Promise<ChatSnapshot> => {
+  const afterId = current ? lastPersistedMessageId(current.messages) : 0;
+  const snapshot = await fetchConversationSnapshot(
+    afterId > 0 ? afterId : undefined,
+  );
+  return mergeChatSnapshot(current, snapshot, { replace: afterId <= 0 });
 };
 
 const requireClientMessageId = (clientMessageId: string) => {

@@ -26,8 +26,10 @@ para saldo Wispro, contratos, `crm_payments` y FAQ. No se fingen 200 de
 - **App:** `src/lib/api-client.ts` pega a esas rutas. Errores `{ error, code }`.
   `SESSION_EXPIRED` / 401 cierran sesión (salvo `WRONG_PASSWORD` e
   `INVALID_SECRET` en login). Fallo de transporte: «Sin conexión» (`NETWORK`).
-  Abort por tiempo de espera del cliente (~12 s lecturas / ~20 s texto /
-  ~60 s multipart): «Tardó demasiado» (`TIMEOUT`).
+  Abort por tiempo de espera del cliente (~12 s lecturas / ~20 s GET+POST
+  chat / ~60 s multipart): «No se pudo cargar» (`TIMEOUT`). Chat: prefetch
+  post-login, un reintento silencioso ante timeout y catch-up sin duplicar
+  el GET si la query ya está en vuelo.
   Home: SWR con `customer-home` (+ seed de `account-quote` / open ticket).
   Wizard de pago: prefetch `pay-bootstrap` al tocar «Pagar»; Paso 2/3 leen
   caché (sin skeleton si el gesto ya calentó). Tickets: stepper de stages
@@ -36,12 +38,14 @@ para saldo Wispro, contratos, `crm_payments` y FAQ. No se fingen 200 de
   Reenviar reutiliza el mismo id; `duplicate:true` / mismo `message.id` →
   delivered sin segunda burbuja. Tras timeout se hace catch-up por
   `client_message_id`; si no está en CRM la burbuja queda `failed` + Reenviar.
-  Prefetch lean al login: solo `home`; el resto con `ensureQueryData` en idle
-  si está stale. Caché persistida (AsyncStorage, 24 h) para
-  `home`/`pay-bootstrap`/`billing`/`contracts`/`tickets`/`payments`/
-  `chat-snapshot` (últimos ~120 msgs) / colas técnico-supervisor.
-  NetInfo ↔ React Query `onlineManager`; banner offline; `networkMode:
-  offlineFirst`. Catch-up de chat con debounce (~20 s) y sin invalidar tickets.
+  Prefetch lean al login según rol: cliente → `home` (+ idle contrato/
+  payments/tickets/pay-bootstrap); técnico → cola (+ idle resueltos);
+  supervisor → `supervisor-team` (+ idle métricas 7d). Caché persistida
+  (AsyncStorage, 24 h) para home/billing/chat (~120 msgs)/colas campo/
+  `supervisor-ticket`/métricas/incidencias. Poll de colas único en
+  SessionServices. NetInfo ↔ `onlineManager`; banner offline;
+  `networkMode: offlineFirst`. Catch-up chat con debounce (~20 s) sin
+  invalidar tickets.
 - **Realtime:** cliente Supabase con `login.realtime` (`setAuth(access_token)`,
   `persistSession: false`). Canal `app:{conversationId}:{channelKey}`. Catch-up
   `GET /messages?after_id=` al enfocar el chat, foreground y `CHANNEL_ERROR`

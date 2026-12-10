@@ -80,8 +80,9 @@ const routeNotificationData = (
   role?: string | null,
 ) => {
   if (isNetworkAlertPush(data)) {
-    void queryClient.invalidateQueries({ queryKey: ["supervisor-tickets"] });
-    void queryClient.invalidateQueries({ queryKey: ["technician-tickets"] });
+    void queryClient.invalidateQueries({ queryKey: ["supervisor-team"] });
+    void queryClient.invalidateQueries({ queryKey: ["supervisor-ticket"] });
+    void queryClient.invalidateQueries({ queryKey: ["technician-queue"] });
     void queryClient.invalidateQueries({ queryKey: ["customer-tickets"] });
     void queryClient.invalidateQueries({ queryKey: ["supervisor-incidents"] });
 

@@ -1,9 +1,5 @@
-import { fetchConversationSnapshot } from "@/features/chat/app-chat-gateway";
-import {
-  CHAT_QUERY_KEY,
-  lastPersistedMessageId,
-  mergeChatSnapshot,
-} from "@/features/chat/chat-cache";
+import { loadMergedChatSnapshot } from "@/features/chat/app-chat-gateway";
+import { CHAT_QUERY_KEY } from "@/features/chat/chat-cache";
 import { chatTelemetry } from "@/features/chat/chat-telemetry";
 import {
   loadOutboundQueue,
@@ -48,12 +44,18 @@ export type CatchUpOptions = {
 /**
  * Sync del hilo por delta (`after_id`).
  * No invalida tickets ni billing: eso lo disparan Realtime/push de tickets.
+ * Si la query del chat ya está en vuelo, no duplica el GET (1.ª apertura).
  */
 export const catchUpChannel = async (
   queryClient: QueryClient,
   options?: CatchUpOptions,
 ) => {
   if (!getIsOnline() && !options?.force) {
+    return;
+  }
+
+  const queryState = queryClient.getQueryState(CHAT_QUERY_KEY);
+  if (!options?.force && queryState?.fetchStatus === "fetching") {
     return;
   }
 
@@ -68,18 +70,11 @@ export const catchUpChannel = async (
   lastCatchUpAt = now;
 
   const current = queryClient.getQueryData<ChatSnapshot>(CHAT_QUERY_KEY);
-  const afterId = current ? lastPersistedMessageId(current.messages) : 0;
 
   try {
-    const snapshot = await fetchConversationSnapshot(
-      afterId > 0 ? afterId : undefined,
-    );
-    queryClient.setQueryData<ChatSnapshot>(CHAT_QUERY_KEY, (previous) =>
-      mergeChatSnapshot(previous, snapshot, { replace: afterId <= 0 }),
-    );
-    await pruneResolvedQueueItems(
-      queryClient.getQueryData<ChatSnapshot>(CHAT_QUERY_KEY),
-    );
+    const snapshot = await loadMergedChatSnapshot(current);
+    queryClient.setQueryData<ChatSnapshot>(CHAT_QUERY_KEY, snapshot);
+    await pruneResolvedQueueItems(snapshot);
   } catch {
     // El query del chat muestra el error si el GET inicial falló.
   }

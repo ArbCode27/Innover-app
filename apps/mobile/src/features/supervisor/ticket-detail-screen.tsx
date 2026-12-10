@@ -17,6 +17,11 @@ import {
 } from "@/features/technician/maps-opener";
 import { TicketPriorityBadge } from "@/features/technician/ticket-priority-badge";
 import { ticketPriorityChrome } from "@/features/technician/ticket-priority";
+import {
+  supervisorTeamKey,
+  supervisorTicketKey,
+} from "@/features/technician/use-casos-realtime";
+import { QUERY_STALE } from "@/lib/query-policy";
 import { toUserFacingMessage } from "@/lib/user-facing-error";
 import { cn } from "@/lib/utils";
 import type { AppCaso } from "@/types/domain";
@@ -75,17 +80,18 @@ export const SupervisorTicketDetailScreen = () => {
   const casoId = route.params.casoId;
   const [mapsError, setMapsError] = React.useState<string | null>(null);
 
-  const cachedTeam = queryClient.getQueryData<{ tickets: AppCaso[] }>([
-    "supervisor-team",
-    profile?.userId,
-  ]);
+  const cachedTeam = queryClient.getQueryData<{ tickets: AppCaso[] }>(
+    supervisorTeamKey(profile?.userId),
+  );
   const initialTicket = cachedTeam?.tickets?.find((t) => t.id === casoId);
 
   const detailQuery = useQuery({
-    queryKey: ["supervisor-ticket", profile?.userId, casoId],
+    queryKey: supervisorTicketKey(profile?.userId, casoId),
     queryFn: () => fetchSupervisorTicketDetail(profile, casoId),
     enabled: profile?.role === "supervisor" && Boolean(casoId),
     initialData: initialTicket,
+    staleTime: QUERY_STALE.supervisorTicketDetail,
+    placeholderData: (previous) => previous ?? initialTicket,
   });
 
   const caso = detailQuery.data ?? null;

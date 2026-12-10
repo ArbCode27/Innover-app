@@ -139,6 +139,7 @@ export const TechnicianCaseScreen = () => {
     enabled: Boolean(employeeId && casoId),
     initialData: initialCaso,
     staleTime: QUERY_STALE.fieldCaso,
+    placeholderData: (previous) => previous ?? initialCaso,
   });
 
   const closeMutation = useMutation({

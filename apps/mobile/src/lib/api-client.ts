@@ -220,6 +220,12 @@ const nativeFetchMessage = (error: unknown): string | undefined => {
 /** Lecturas generales: fallar antes de ~12s (evita skeletons eternos). */
 const DEFAULT_REQUEST_TIMEOUT_MS = 12_000;
 
+/**
+ * GET hilo de chat: cold start Vercel + findOrCreate + JWT realtime.
+ * Alineado al POST de texto para no marcar TIMEOUT en la 1.ª apertura.
+ */
+const CHAT_READ_TIMEOUT_MS = 20_000;
+
 /** POST texto chat: contrato app↔CRM (cold start Vercel holgado). */
 const CHAT_TEXT_TIMEOUT_MS = 20_000;
 
@@ -466,10 +472,14 @@ export class ApiClient {
       afterId != null && afterId > 0
         ? `?after_id=${encodeURIComponent(String(afterId))}`
         : "";
-    const response = await request(`${API_BASE_URL}/api/app/messages${query}`, {
-      method: "GET",
-      headers,
-    });
+    const response = await request(
+      `${API_BASE_URL}/api/app/messages${query}`,
+      {
+        method: "GET",
+        headers,
+      },
+      CHAT_READ_TIMEOUT_MS,
+    );
     return handleResponse<GetMessagesResponse>(response);
   };
 
@@ -759,6 +769,7 @@ export class ApiClient {
     const response = await request(
       `${API_BASE_URL}/api/app/technician/messages${query}`,
       { method: "GET", headers },
+      CHAT_READ_TIMEOUT_MS,
     );
     return handleResponse<GetMessagesResponse>(response);
   };
